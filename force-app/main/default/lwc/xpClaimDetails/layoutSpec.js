@@ -11,6 +11,7 @@ export const TABS = [
                 "name": "Claim",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -53,9 +54,36 @@ export const TABS = [
             },
             {
                 "key": "client-1",
+                "name": "Estimate",
+                "cond": null,
+                "list": null,
+                "calc": null,
+                "collapsed": false,
+                "cols": [
+                    [
+                        {
+                            "api": "Estimate__c",
+                            "behavior": "Readonly"
+                        },
+                        {
+                            "api": "Estimate_Note__c",
+                            "behavior": "Readonly"
+                        }
+                    ],
+                    [
+                        {
+                            "api": "Estimate_Sent__c",
+                            "behavior": "Readonly"
+                        }
+                    ]
+                ]
+            },
+            {
+                "key": "client-2",
                 "name": "Client links",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -81,10 +109,11 @@ export const TABS = [
                 ]
             },
             {
-                "key": "client-2",
+                "key": "client-3",
                 "name": "Identity",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -142,10 +171,11 @@ export const TABS = [
                 ]
             },
             {
-                "key": "client-3",
+                "key": "client-4",
                 "name": "Contact",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -199,10 +229,11 @@ export const TABS = [
                 ]
             },
             {
-                "key": "client-4",
+                "key": "client-5",
                 "name": "Helper",
                 "cond": "helper",
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -240,10 +271,11 @@ export const TABS = [
                 ]
             },
             {
-                "key": "client-5",
+                "key": "client-6",
                 "name": "Family",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -297,6 +329,7 @@ export const TABS = [
                 "name": "Partner",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -354,6 +387,7 @@ export const TABS = [
                 "name": "In the UK",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -387,6 +421,7 @@ export const TABS = [
                 "name": "Benefits ever claimed",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -424,6 +459,7 @@ export const TABS = [
                 "name": "Address",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -469,6 +505,7 @@ export const TABS = [
                 "name": "Current husband / wife (remarried)",
                 "cond": "remarried",
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -506,6 +543,7 @@ export const TABS = [
                 "name": "In the UK",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -567,6 +605,7 @@ export const TABS = [
                 "name": "HM Forces",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -612,6 +651,7 @@ export const TABS = [
                 "name": "NI contributions",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -637,6 +677,7 @@ export const TABS = [
                 "name": "Abroad",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -670,6 +711,7 @@ export const TABS = [
                 "name": "Sent to DWP",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -703,6 +745,7 @@ export const TABS = [
                 "name": "DWP answer",
                 "cond": "award",
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -736,6 +779,7 @@ export const TABS = [
                 "name": "State Pension",
                 "cond": null,
                 "list": null,
+                "calc": "pensionAge",
                 "collapsed": false,
                 "cols": [
                     [
@@ -773,6 +817,7 @@ export const TABS = [
                 "name": "Benefits ever claimed",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -810,6 +855,7 @@ export const TABS = [
                 "name": "Australia",
                 "cond": "au",
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -826,6 +872,7 @@ export const TABS = [
                 "name": "Tax & UK property",
                 "cond": null,
                 "list": "ukProperties",
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -851,6 +898,7 @@ export const TABS = [
                 "name": "Accountant",
                 "cond": "accountant",
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -904,6 +952,7 @@ export const TABS = [
                 "name": "Account holder",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -929,6 +978,7 @@ export const TABS = [
                 "name": "Account",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -966,6 +1016,7 @@ export const TABS = [
                 "name": "Bank address",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -1007,6 +1058,7 @@ export const TABS = [
                 "name": "Sale",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -1048,6 +1100,7 @@ export const TABS = [
                 "name": "Payment",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -1089,6 +1142,7 @@ export const TABS = [
                 "name": "Direct Debit",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -1129,6 +1183,7 @@ export const TABS = [
                 "name": "Record",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -1162,6 +1217,7 @@ export const TABS = [
                 "name": "Printing house upload",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -1215,6 +1271,7 @@ export const TABS = [
                 "name": "E-sign follow-up calls",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": false,
                 "cols": [
                     [
@@ -1256,6 +1313,7 @@ export const TABS = [
                 "name": "Address checks",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": true,
                 "cols": [
                     [
@@ -1313,6 +1371,7 @@ export const TABS = [
                 "name": "Rarely used",
                 "cond": null,
                 "list": null,
+                "calc": null,
                 "collapsed": true,
                 "cols": [
                     [
@@ -1566,214 +1625,229 @@ export const LOCATION = {
         "section": "client-0",
         "label": "Client › Claim"
     },
-    "Full_Form_Link__c": {
+    "Estimate__c": {
         "tab": "client",
         "section": "client-1",
+        "label": "Client › Estimate"
+    },
+    "Estimate_Note__c": {
+        "tab": "client",
+        "section": "client-1",
+        "label": "Client › Estimate"
+    },
+    "Estimate_Sent__c": {
+        "tab": "client",
+        "section": "client-1",
+        "label": "Client › Estimate"
+    },
+    "Full_Form_Link__c": {
+        "tab": "client",
+        "section": "client-2",
         "label": "Client › Client links"
     },
     "Step__c": {
         "tab": "client",
-        "section": "client-1",
+        "section": "client-2",
         "label": "Client › Client links"
     },
     "Short_Form_Link__c": {
         "tab": "client",
-        "section": "client-1",
+        "section": "client-2",
         "label": "Client › Client links"
     },
     "Agent_Form_Step__c": {
         "tab": "client",
-        "section": "client-1",
+        "section": "client-2",
         "label": "Client › Client links"
     },
     "Claimant_title__c": {
         "tab": "client",
-        "section": "client-2",
+        "section": "client-3",
         "label": "Client › Identity"
     },
     "First_Name__c": {
         "tab": "client",
-        "section": "client-2",
+        "section": "client-3",
         "label": "Client › Identity"
     },
     "Last_Name__c": {
         "tab": "client",
-        "section": "client-2",
+        "section": "client-3",
         "label": "Client › Identity"
     },
     "Claimant_dob__c": {
         "tab": "client",
-        "section": "client-2",
+        "section": "client-3",
         "label": "Client › Identity"
     },
     "Has_Nino__c": {
         "tab": "client",
-        "section": "client-2",
+        "section": "client-3",
         "label": "Client › Identity"
     },
     "Claimant_other_names__c": {
         "tab": "client",
-        "section": "client-2",
+        "section": "client-3",
         "label": "Client › Identity"
     },
     "Did_Client_Change_Name__c": {
         "tab": "client",
-        "section": "client-2",
+        "section": "client-3",
         "label": "Client › Identity"
     },
     "Claimant_Middle_Name__c": {
         "tab": "client",
-        "section": "client-2",
+        "section": "client-3",
         "label": "Client › Identity"
     },
     "Claimant_maiden_Name__c": {
         "tab": "client",
-        "section": "client-2",
+        "section": "client-3",
         "label": "Client › Identity"
     },
     "Age__c": {
         "tab": "client",
-        "section": "client-2",
+        "section": "client-3",
         "label": "Client › Identity"
     },
     "Claimant_nino__c": {
         "tab": "client",
-        "section": "client-2",
+        "section": "client-3",
         "label": "Client › Identity"
     },
     "PPS__c": {
         "tab": "client",
-        "section": "client-2",
+        "section": "client-3",
         "label": "Client › Identity"
     },
     "Email__c": {
         "tab": "client",
-        "section": "client-3",
+        "section": "client-4",
         "label": "Client › Contact"
     },
     "Claimant_address1__c": {
         "tab": "client",
-        "section": "client-3",
+        "section": "client-4",
         "label": "Client › Contact"
     },
     "Claimant_City__c": {
         "tab": "client",
-        "section": "client-3",
+        "section": "client-4",
         "label": "Client › Contact"
     },
     "Eircode__c": {
         "tab": "client",
-        "section": "client-3",
+        "section": "client-4",
         "label": "Client › Contact"
     },
     "Eircode_Verified__c": {
         "tab": "client",
-        "section": "client-3",
+        "section": "client-4",
         "label": "Client › Contact"
     },
     "Contact__c": {
         "tab": "client",
-        "section": "client-3",
+        "section": "client-4",
         "label": "Client › Contact"
     },
     "Phone__c": {
         "tab": "client",
-        "section": "client-3",
+        "section": "client-4",
         "label": "Client › Contact"
     },
     "Claimant_address2__c": {
         "tab": "client",
-        "section": "client-3",
+        "section": "client-4",
         "label": "Client › Contact"
     },
     "Current_Address_Abroad_State_Name__c": {
         "tab": "client",
-        "section": "client-3",
+        "section": "client-4",
         "label": "Client › Contact"
     },
     "Current_Address_Abroad_Country_Name__c": {
         "tab": "client",
-        "section": "client-3",
+        "section": "client-4",
         "label": "Client › Contact"
     },
     "Address_Validated__c": {
         "tab": "client",
-        "section": "client-3",
+        "section": "client-4",
         "label": "Client › Contact"
     },
     "Wants_Helper__c": {
         "tab": "client",
-        "section": "client-4",
+        "section": "client-5",
         "label": "Client › Helper"
     },
     "Friend_First_Name__c": {
         "tab": "client",
-        "section": "client-4",
+        "section": "client-5",
         "label": "Client › Helper"
     },
     "Relationship__c": {
         "tab": "client",
-        "section": "client-4",
+        "section": "client-5",
         "label": "Client › Helper"
     },
     "Friend_Email__c": {
         "tab": "client",
-        "section": "client-4",
+        "section": "client-5",
         "label": "Client › Helper"
     },
     "Friend_Last_Name__c": {
         "tab": "client",
-        "section": "client-4",
+        "section": "client-5",
         "label": "Client › Helper"
     },
     "CC_Helper_on_All_Comms__c": {
         "tab": "client",
-        "section": "client-4",
+        "section": "client-5",
         "label": "Client › Helper"
     },
     "Friend_Phone__c": {
         "tab": "client",
-        "section": "client-4",
+        "section": "client-5",
         "label": "Client › Helper"
     },
     "Claimant_marital_Status__c": {
         "tab": "client",
-        "section": "client-5",
+        "section": "client-6",
         "label": "Client › Family"
     },
     "Claimant_date_Of_Marriage__c": {
         "tab": "client",
-        "section": "client-5",
+        "section": "client-6",
         "label": "Client › Family"
     },
     "Claimant_date_Of_Bereavement__c": {
         "tab": "client",
-        "section": "client-5",
+        "section": "client-6",
         "label": "Client › Family"
     },
     "Date_Of_Remarriage__c": {
         "tab": "client",
-        "section": "client-5",
+        "section": "client-6",
         "label": "Client › Family"
     },
     "Marriage_Notes__c": {
         "tab": "client",
-        "section": "client-5",
+        "section": "client-6",
         "label": "Client › Family"
     },
     "Claimant_Minded_Kids__c": {
         "tab": "client",
-        "section": "client-5",
+        "section": "client-6",
         "label": "Client › Family"
     },
     "Claimant_date_Of_Divorce__c": {
         "tab": "client",
-        "section": "client-5",
+        "section": "client-6",
         "label": "Client › Family"
     },
     "Previous_Marriage_Ended__c": {
         "tab": "client",
-        "section": "client-5",
+        "section": "client-6",
         "label": "Client › Family"
     },
     "Partner_Title__c": {

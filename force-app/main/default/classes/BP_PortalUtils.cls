@@ -2066,9 +2066,15 @@ public static void sendRegistrationEmail(String basicId) {
     }
 
     // Sale e-mail to the team, like the Vol Contributions one (PaymentTriggerHandler.sendRegistrationFeeDataToAdmin):
-    // "Claim - Ireland - Sean - (Mary Murphy) - € 600 sale", sent to XtraPension_Settings Admin_Email_Addresses__c
+    // "Claim C05514 - IRL - Sean - (Mary Murphy) - € 600 sale", sent to XtraPension_Settings Admin_Email_Addresses__c
     public static void sendSaleEmailToTeam(String basicId) {
-        Messaging.SingleEmailMessage message = saleEmail(basicId);
+        sendSaleEmailToTeam(basicId, null);
+    }
+
+    // estimate: what the sale is worth to us (XpClaimSaleFee, John 20/11/2026), adds " - € 949 fee excl" to the
+    // subject and the estimate to the body; null = no fee and no estimate
+    public static void sendSaleEmailToTeam(String basicId, XpClaimSaleFee.Estimate estimate) {
+        Messaging.SingleEmailMessage message = saleEmail(basicId, estimate);
         if (message != null && !Test.isRunningTest()) {
             Messaging.sendEmail(new Messaging.SingleEmailMessage[] { message });
         }
@@ -2076,13 +2082,18 @@ public static void sendRegistrationEmail(String basicId) {
 
     @TestVisible
     private static Messaging.SingleEmailMessage saleEmail(String basicId) {
+        return saleEmail(basicId, null);
+    }
+
+    @TestVisible
+    private static Messaging.SingleEmailMessage saleEmail(String basicId, XpClaimSaleFee.Estimate estimate) {
         XtraPension_Settings__mdt settings = xpSettings();
         if (settings == null || String.isBlank(settings.Admin_Email_Addresses__c)) {
             return null;
         }
         Basic__c app = [
             SELECT Id, Name, First_Name__c, Last_Name__c, Email__c, Phone__c, Agent_Making_Sale__c, Validation_Agent__c,
-                Current_Address_Abroad_Country_Name__c, CurrencyIsoCode
+                Current_Address_Abroad_Country__c, Current_Address_Abroad_Country_Name__c, CurrencyIsoCode
             FROM Basic__c
             WHERE Id = :basicId
         ];
@@ -2102,13 +2113,14 @@ public static void sendRegistrationEmail(String basicId) {
                 ? String.valueOf(amount.intValue())
                 : String.valueOf(amount.setScale(2));
         }
-        String subject = 'Claim - ' + app.Current_Address_Abroad_Country_Name__c + ' - ' + app.Agent_Making_Sale__c +
-            ' - (' + app.First_Name__c + ' ' + app.Last_Name__c + ') - ' + currencyText + amountText + ' sale';
-        String htmlBody =
-            '<div>Claim ' + app.Name + '</div>' +
-            '<div>Client email address ' + app.Email__c + '</div>' +
-            '<div>Tel  ' + app.Phone__c + '</div>' +
-            (String.isBlank(app.Validation_Agent__c) ? '' : '<div>Validation agent ' + app.Validation_Agent__c + '</div>');
+        // The claim number in the subject, so the e-mail is found by it later (Fernando, 20/11/2026); the country in three
+        // letters, "IRL" (John, 20/11/2026)
+        String subject = 'Claim ' + app.Name + ' - ' +
+            XpClaimSaleFee.countryShort(app.Current_Address_Abroad_Country__c, app.Current_Address_Abroad_Country_Name__c) + ' - ' + app.Agent_Making_Sale__c +
+            ' - (' + app.First_Name__c + ' ' + app.Last_Name__c + ') - ' + currencyText + amountText + ' sale' +
+            XpClaimSaleFee.subjectSuffix(estimate);
+        // The claim, the agents and the estimate as a card in the look of the Claims e-mails (Fernando, 20/11/2026)
+        String htmlBody = XpClaimSaleFee.saleBody(app, String.isBlank(amountText) ? null : currencyText + amountText, estimate);
 
         Messaging.SingleEmailMessage message = new Messaging.SingleEmailMessage();
         message.setUseSignature(false);

@@ -8,6 +8,7 @@ import { encodeDefaultFieldValues } from 'lightning/pageReferenceUtils';
 import BASIC from '@salesforce/schema/Basic__c';
 import { TABS, LOCATION } from './layoutSpec';
 import { ALIASES, PREFER } from './searchAliases';
+import { pensionAgeFacts } from './pensionAge';
 
 /**
  * O meio da página do Claim em abas (Client, Partner, UK & Abroad, DWP, Pension, Bank, Sale & Payment,
@@ -265,6 +266,8 @@ export default class XpClaimDetails extends NavigationMixin(LightningElement) {
                         .map((f) => this.fieldView(f, editing)),
                 }));
                 const list = s.list === 'ukProperties' ? this.propertyList(vals) : null;
+                // State Pension age (18/11/2026): the claim has no field for it, so it is worked out here.
+                const facts = s.calc === 'pensionAge' && known ? pensionAgeFacts(vals.Claimant_dob__c, vals.Claimant_title__c, this.today) : null;
                 sections.push({
                     key: s.key,
                     name: s.name,
@@ -273,11 +276,18 @@ export default class XpClaimDetails extends NavigationMixin(LightningElement) {
                     open,
                     cols,
                     list,
+                    facts,
                 });
             }
             out.push({ id: t.id, title: t.title, isForms: t.forms, editing, sections });
         }
         return out;
+    }
+
+    // Today in the user's own time zone, as YYYY-MM-DD.
+    get today() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
 
     // Imóveis no UK: só aparece quando a pergunta foi marcada ou já há imóvel na lista.

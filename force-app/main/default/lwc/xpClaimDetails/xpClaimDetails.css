@@ -131,6 +131,15 @@
     font-size: 0.75rem;
     color: #706e6b;
 }
+/* Linhas calculadas no topo de uma seção (State Pension age): só leitura, sem campo por trás. */
+.facts {
+    padding-top: 0.5rem;
+}
+.facts-note {
+    padding: 0.25rem 0.5rem 0;
+    font-size: 0.75rem;
+    color: #706e6b;
+}
 .editors {
     display: block;
     margin: 0.5rem 0.75rem;

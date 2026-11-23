@@ -19,6 +19,7 @@ private class BP_SaleEmailsTest {
             Agent_Making_Sale__c = 'Sean',
             Email__c = 'mary.murphy@example.com',
             Phone__c = '+353861234567',
+            Current_Address_Abroad_Country__c = 'IE',
             Current_Address_Abroad_Country_Name__c = 'Ireland',
             CurrencyIsoCode = 'EUR'
         );
@@ -36,7 +37,8 @@ private class BP_SaleEmailsTest {
         BP_PortalUtils.sendSaleEmailToTeam(claim.Id);
         Test.stopTest();
 
-        System.assertEquals('Claim - Ireland - Sean - (Mary Murphy) - € 600 sale', message.getSubject());
+        String claimNumber = [SELECT Name FROM Basic__c WHERE Id = :claim.Id].Name;
+        System.assertEquals('Claim ' + claimNumber + ' - IRL - Sean - (Mary Murphy) - € 600 sale', message.getSubject());
         List<String> team = (List<String>) JSON.deserialize(settings().Admin_Email_Addresses__c, List<String>.class);
         List<String> expected = new List<String>();
         for (String address : team) {

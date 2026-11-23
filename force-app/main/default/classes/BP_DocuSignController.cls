@@ -46,7 +46,12 @@ public with sharing class BP_DocuSignController {
 
         // Case B: single envelope with both documents
         if (!hasBankOwner) {
-            return sendCombinedEnvelope(applicationId);
+            ResponseWrapper combined = sendCombinedEnvelope(applicationId);
+            // Our own "Please Check & Sign" e-mail next to DocuSign's, helper in CC (XpDocuSignSentEmail, 20/11/2026)
+            if (combined.isSuccess == true) {
+                XpDocuSignSentEmail.send(app.Id);
+            }
+            return combined;
         }
 
         // Case A: send only the Summary here.
@@ -54,6 +59,7 @@ public with sharing class BP_DocuSignController {
         ResponseWrapper result = sendSummaryEnvelope(applicationId);
         if (result.isSuccess) {
             result.needsSecondEnvelope = true;
+            XpDocuSignSentEmail.send(app.Id);
         }
         return result;
     }

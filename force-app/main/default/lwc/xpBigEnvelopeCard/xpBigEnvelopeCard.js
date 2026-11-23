@@ -7,6 +7,9 @@ import { refreshApex } from '@salesforce/apex';
 import { registerRefreshHandler, unregisterRefreshHandler } from 'lightning/refresh';
 import LOCALE from '@salesforce/i18n/locale';
 import TIME_ZONE from '@salesforce/i18n/timeZone';
+import { ShowToastEvent } from 'lightning/platformShowToastEvent';
+import previewCorrected from '@salesforce/apex/XpCorrectedPagesEmail.preview';
+import sendCorrectedPages from '@salesforce/apex/XpCorrectedPagesEmail.send';
 import { buildRows } from './bigEnvelope';
 
 // Card "Big Envelope & DWP" do Claim (Basic__c), gêmeo do xpKeyDocsCard do Sales: Big Envelope (Stage 1) enviado à
@@ -125,8 +128,23 @@ function localYmd(iso) {
     return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
 }
 
+// "Email corrected pages" (20/11/2026): enquanto o pacote é do cliente para assinar, do Short Form ao DocuSign.
+const CORRECTED_STATUSES = ['Form In Progress', 'Validation Call', 'Form completed', 'Pending Client', 'Agent Check', 'QC Approved'];
+
+const errorText = (e) => (e && e.body && e.body.message) || (e && e.message) || 'Something went wrong.';
+
 export default class XpBigEnvelopeCard extends NavigationMixin(LightningElement) {
     @api recordId;
+
+    // Painel "Email corrected pages": nunca automático, o agente manda uma vez quando o claim está certo.
+    correctedOpen = false;
+    correctedLoading = false;
+    correctedBusy = false;
+    corrected;
+    correctedError;
+    // O e-mail na tela: nada sai sem o agente ver (e poder mudar) o assunto e o texto.
+    correctedSubject = '';
+    correctedBody = '';
 
     rows = [];
     loaded = false;
@@ -248,6 +266,82 @@ export default class XpBigEnvelopeCard extends NavigationMixin(LightningElement)
 
     get isLoading() {
         return !this.loaded && !this.error;
+    }
+
+    get canEmailCorrected() {
+        return !!this.claim && !!this.claim.Is_envelope_created__c && CORRECTED_STATUSES.includes(this.claim.Status__c);
+    }
+
+    get canSendCorrected() {
+        return !!this.corrected && !this.corrected.blocker;
+    }
+
+    get correctedCc() {
+        return this.corrected && this.corrected.ccAddress ? ` (cc ${this.corrected.ccAddress})` : '';
+    }
+
+    get correctedPages() {
+        return this.corrected ? this.corrected.pages.join(', ') : '';
+    }
+
+    get correctedSendLabel() {
+        return this.corrected && this.corrected.lastSent ? 'Send again' : 'Send to the client';
+    }
+
+    get cannotSendCorrected() {
+        return this.correctedBusy || !this.correctedSubject.trim() || !this.correctedBody.trim();
+    }
+
+    onCorrectedSubject(event) {
+        this.correctedSubject = event.detail.value || '';
+    }
+
+    onCorrectedBody(event) {
+        this.correctedBody = event.detail.value || '';
+    }
+
+    // O texto do modelo, como veio ao abrir
+    resetCorrected() {
+        this.correctedSubject = (this.corrected && this.corrected.subject) || '';
+        this.correctedBody = (this.corrected && this.corrected.body) || '';
+    }
+
+    openCorrected() {
+        this.correctedOpen = true;
+        this.correctedLoading = true;
+        this.corrected = undefined;
+        this.correctedError = undefined;
+        previewCorrected({ claimId: this.recordId })
+            .then((p) => {
+                this.corrected = p;
+                this.resetCorrected();
+            })
+            .catch((e) => {
+                this.correctedError = errorText(e);
+            })
+            .finally(() => {
+                this.correctedLoading = false;
+            });
+    }
+
+    closeCorrected() {
+        this.correctedOpen = false;
+    }
+
+    sendCorrected() {
+        this.correctedBusy = true;
+        this.correctedError = undefined;
+        sendCorrectedPages({ claimId: this.recordId, subject: this.correctedSubject, body: this.correctedBody })
+            .then((went) => {
+                this.dispatchEvent(new ShowToastEvent({ title: 'Corrected pages sent', message: `Sent to ${went}.`, variant: 'success' }));
+                this.correctedOpen = false;
+            })
+            .catch((e) => {
+                this.correctedError = errorText(e);
+            })
+            .finally(() => {
+                this.correctedBusy = false;
+            });
     }
 
     openFile(event) {

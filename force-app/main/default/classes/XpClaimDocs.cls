@@ -14,6 +14,11 @@ public without sharing class XpClaimDocs {
 
     public static final String PACK = 'pack';             // BP_GeneratePdfFileControllerQueueable: full forms, Summary, DD, Stage 1
     public static final String REGENERATE = 'regenerate'; // BP_RegeneratePackQueueable: the whole pack again after a data change
+    public static final String STAGE1 = 'stage1';         // BP_RegeneratePackQueueable: only the Stage 1 documents (XpStage1Pack)
+    // Added to REGENERATE or STAGE1 (18/11/2026): a detail the Stage 1 pack prints changed / the pack already sent to
+    // the printing house can still be replaced there
+    public static final String FLAG_STAGE1 = ':s';
+    public static final String FLAG_REPLACE = ':r';
 
     @TestVisible
     private static Boolean forceEvent = false;
@@ -22,8 +27,17 @@ public without sharing class XpClaimDocs {
         if (claimId == null) {
             return false;
         }
+        job = XpStage1Pack.withStage1(claimId, job);
         if (!forceEvent && canChangeAnyFile()) {
             return enqueue(claimId, job);
+        }
+        return requestByEvent(claimId, job);
+    }
+
+    // Always through the event: for a caller that must not take a queueable slot (a change saved inside a job)
+    public static Boolean requestByEvent(Id claimId, String job) {
+        if (claimId == null) {
+            return false;
         }
         Database.SaveResult res = EventBus.publish(new Claim_Docs_Request__e(Claim_Id__c = claimId, Job__c = job));
         if (!res.isSuccess()) {
@@ -47,8 +61,15 @@ public without sharing class XpClaimDocs {
         if (Limits.getQueueableJobs() >= Limits.getLimitQueueableJobs()) {
             return false;
         }
-        if (job == PACK) {
+        List<String> parts = (job == null ? '' : job).split(':');
+        String kind = parts[0];
+        Boolean replaceSent = parts.contains('r');
+        if (kind == PACK) {
             System.enqueueJob(new BP_GeneratePdfFileControllerQueueable(claimId));
+        } else if (kind == STAGE1) {
+            System.enqueueJob(new BP_RegeneratePackQueueable(claimId).forStage1(replaceSent, true));
+        } else if (parts.contains('s')) {
+            System.enqueueJob(new BP_RegeneratePackQueueable(claimId).forStage1(replaceSent, false));
         } else {
             System.enqueueJob(new BP_RegeneratePackQueueable(claimId));
         }

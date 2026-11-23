@@ -22,6 +22,70 @@
                     </li>
                 </template>
             </ul>
+            <template lwc:if={canEmailCorrected}>
+                <div class="corrected">
+                    <template lwc:if={correctedOpen}>
+                        <section role="dialog" tabindex="-1" aria-modal="true" aria-label="Email corrected pages to the client" class="slds-modal slds-fade-in-open slds-modal_medium">
+                            <div class="slds-modal__container">
+                                <header class="slds-modal__header">
+                                    <h2 class="slds-modal__title">Email corrected pages to the client</h2>
+                                </header>
+                                <div class="slds-modal__content slds-p-around_medium mail">
+                                    <template lwc:if={correctedLoading}>
+                                        <div class="mail-line">Preparing the e-mail…</div>
+                                    </template>
+                                    <template lwc:if={corrected}>
+                                        <template lwc:if={corrected.blocker}>
+                                            <div class="mail-line err">{corrected.blocker}</div>
+                                        </template>
+                                        <template lwc:else>
+                                            <template lwc:if={corrected.lastSent}>
+                                                <div class="mail-line warn">Already sent on {corrected.lastSent}. Send again only if something was corrected since.</div>
+                                            </template>
+                                            <template lwc:if={corrected.note}>
+                                                <div class="mail-line warn">{corrected.note}</div>
+                                            </template>
+                                            <div class="mail-line"><span class="mail-label">To</span>{corrected.toAddress}{correctedCc}</div>
+                                            <lightning-input class="mail-subject" label="Subject" value={correctedSubject} onchange={onCorrectedSubject} max-length="250" disabled={correctedBusy}></lightning-input>
+                                            <lightning-textarea class="mail-body" label="Message" value={correctedBody} onchange={onCorrectedBody} disabled={correctedBusy}></lightning-textarea>
+                                            <div class="mail-hint">A blank line starts a new paragraph. The XtraPension footer (phone, address, WhatsApp) goes below the message.</div>
+                                            <div class="mail-line"><span class="mail-label">Attached</span></div>
+                                            <ul class="mail-files">
+                                                <template for:each={corrected.files} for:item="f">
+                                                    <li key={f.documentId}>
+                                                        <lightning-icon icon-name="doctype:pdf" size="x-small" alternative-text="PDF"></lightning-icon>
+                                                        <a data-id={f.documentId} onclick={openFile} title="Open the page">{f.name}</a>
+                                                        <span class="mail-file-title">{f.title}</span>
+                                                    </li>
+                                                </template>
+                                            </ul>
+                                        </template>
+                                    </template>
+                                    <template lwc:if={correctedError}>
+                                        <div class="mail-line err">{correctedError}</div>
+                                    </template>
+                                </div>
+                                <footer class="slds-modal__footer">
+                                    <template lwc:if={canSendCorrected}>
+                                        <lightning-button class="mail-reset" variant="base" label="Back to the standard text" onclick={resetCorrected} disabled={correctedBusy}></lightning-button>
+                                    </template>
+                                    <lightning-button label="Cancel" onclick={closeCorrected} disabled={correctedBusy}></lightning-button>
+                                    <template lwc:if={canSendCorrected}>
+                                        <lightning-button class="slds-m-left_x-small" variant="brand" label={correctedSendLabel} onclick={sendCorrected} disabled={cannotSendCorrected}></lightning-button>
+                                    </template>
+                                </footer>
+                            </div>
+                        </section>
+                        <div class="slds-backdrop slds-backdrop_open"></div>
+                        <a class="corrected-link" onclick={closeCorrected}>Email corrected pages</a>
+                        <span class="corrected-hint">when a detail was corrected after the pack left</span>
+                    </template>
+                    <template lwc:else>
+                        <a class="corrected-link" onclick={openCorrected}>Email corrected pages</a>
+                        <span class="corrected-hint">when a detail was corrected after the pack left</span>
+                    </template>
+                </div>
+            </template>
         </template>
         <template lwc:if={isLoading}>
             <div class="note">Loading…</div>

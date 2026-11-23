@@ -977,10 +977,13 @@ public with sharing class BP_PortalApplicationHelper {
     @future (callout=true)
     public static void paidEmail(String basicId) {      
         if(!Test.isRunningTest()){
+            // What the sale is worth to us, for the team's sale e-mail. Asked first: no callout is allowed once the
+            // e-mails below are logged on the claim. Null when the hub does not answer.
+            XpClaimSaleFee.Estimate estimate = XpClaimSaleFee.fetch(basicId);
             BP_PortalUtils.sendPaidEmail(basicId);
             BP_PortalUtils.sendRegistrationEmail(basicId);
             BP_PortalUtils.sendFriendEmail(basicId);
-            BP_PortalUtils.sendSaleEmailToTeam(basicId);
+            BP_PortalUtils.sendSaleEmailToTeam(basicId, estimate);
         }
     }
 

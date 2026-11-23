@@ -214,6 +214,100 @@ private class XpMissingInfoAutoTest {
         System.assertEquals('The XtraPension team', XpMissingInfoAuto.sender(null));
     }
 
+    private static String field(Id claimId) {
+        return [SELECT Missing_Info__c FROM Basic__c WHERE Id = :claimId].Missing_Info__c;
+    }
+
+    private static Integer told(Id claimId, String problem) {
+        return [SELECT COUNT() FROM Task WHERE WhatId = :claimId AND Subject = :problem AND Status = 'Completed'];
+    }
+
+    // Fernando, 18/11/2026: C05503 still listed six things an hour after the agent had typed them all.
+    @IsTest
+    static void theFieldIsKeptTrueWithoutAnyoneOpeningTheClaim() {
+        Basic__c b = claim(new Map<String, Object>{ 'Missing_Info__c' => 'What it said an hour ago' });
+        Basic__c packMade = claim(new Map<String, Object>{ 'Missing_Info__c' => 'Left as it is', 'Status__c' => 'Form completed' });
+        String right = BP_MissingInfo.fieldValue(BP_MissingInfo.check(BP_MissingInfo.load(b.Id)));
+        System.assertNotEquals('What it said an hour ago', right);
+
+        XpMissingInfoAuto.Outcome would = only(XpMissingInfoAuto.refreshFields(NOW, false, null));
+        System.assertEquals('would write: ' + right, would.result);
+        System.assertEquals('What it said an hour ago', field(b.Id), 'a preview writes nothing');
+
+        Test.startTest();
+        System.assertEquals(0, XpMissingInfoAuto.work(NOW), 'nothing failed, nothing to tell');
+        Test.stopTest();
+        System.assertEquals(right, field(b.Id));
+        System.assertEquals('Left as it is', field(packMade.Id), 'not once the pack exists, like the panel');
+        System.assertEquals(0, XpMissingInfoAuto.refreshFields(NOW.addMinutes(15), true, null).size(), 'right already: nothing to write');
+    }
+
+    @IsTest
+    static void theFieldWaitsWhileSomeoneIsTypingOrTheEmailIsStillToGo() {
+        Basic__c b = claim(new Map<String, Object>{ 'Missing_Info__c' => 'Old' });
+        // Saved a moment ago: an agent, or the client's form, is still on it.
+        XpMissingInfoAuto.quietMinutes = XpMissingInfoAuto.QUIET_MINUTES;
+        System.assertEquals(0, XpMissingInfoAuto.refreshFields(NOW, true, null).size());
+        System.assertEquals('Old', field(b.Id));
+
+        // Quiet now, but its email is still to go (a preview answers "would send"): writing the field would count
+        // as an edit and make that email wait another 30 minutes.
+        XpMissingInfoAuto.quietMinutes = -60;
+        call(b.Id, 25, 900, 'Answered');
+        List<XpMissingInfoAuto.Outcome> emails = XpMissingInfoAuto.run(NOW, false);
+        System.assertEquals('would send', only(emails).result);
+        System.assertEquals(0, XpMissingInfoAuto.refreshFields(NOW, true, emails).size());
+        System.assertEquals('Old', field(b.Id));
+        System.assertEquals(0, XpMissingInfoAuto.previewFields().size());
+    }
+
+    // Before 18/11/2026 the error only went to the debug log.
+    @IsTest
+    static void aSendThatFailsIsToldOnceAndLeftOnTheClaim() {
+        Basic__c b = claim(new Map<String, Object>{ 'Missing_Info__c' => 'Old' });
+        call(b.Id, 25, 900, 'Answered');
+        XpMissingInfoAuto.failWith = XpMissingInfoAuto.EMAIL_NOT_SENT;
+        Test.startTest();
+        Integer first = XpMissingInfoAuto.work(NOW);
+        Integer again = XpMissingInfoAuto.work(NOW.addMinutes(15));
+        Test.stopTest();
+        System.assertEquals(1, first, 'told on the run it failed');
+        System.assertEquals(0, again, 'not told again while it keeps failing');
+        System.assertEquals(0, asked(b.Id), 'the client got nothing');
+        System.assertEquals(1, told(b.Id, XpMissingInfoAuto.EMAIL_NOT_SENT));
+        Task t = [SELECT Description FROM Task WHERE WhatId = :b.Id AND Subject = :XpMissingInfoAuto.EMAIL_NOT_SENT];
+        System.assert(t.Description.contains('the email could not be sent'), t.Description);
+        System.assert(t.Description.contains('press Send on the Missing Information panel'), t.Description);
+        System.assertEquals('Old', field(b.Id), 'the field waits for the email');
+    }
+
+    @IsTest
+    static void aFieldThatCannotBeWrittenIsToldToo() {
+        Basic__c b = claim(new Map<String, Object>{ 'Missing_Info__c' => 'Old' });
+        XpMissingInfoAuto.failWith = XpMissingInfoAuto.FIELD_NOT_UPDATED;
+        Test.startTest();
+        Integer first = XpMissingInfoAuto.work(NOW);
+        Integer again = XpMissingInfoAuto.work(NOW.addMinutes(15));
+        Test.stopTest();
+        System.assertEquals(1, first);
+        System.assertEquals(0, again);
+        System.assertEquals(1, told(b.Id, XpMissingInfoAuto.FIELD_NOT_UPDATED));
+        System.assertEquals(0, told(b.Id, XpMissingInfoAuto.EMAIL_NOT_SENT));
+        System.assertEquals('Old', field(b.Id));
+    }
+
+    @IsTest
+    static void aRunWhereEverythingWorksTellsNothing() {
+        Basic__c b = claim(new Map<String, Object>{ 'Contact__c' => null });
+        call(b.Id, 25, 900, 'Answered');
+        Test.startTest();
+        System.assertEquals(0, XpMissingInfoAuto.work(NOW));
+        Test.stopTest();
+        System.assertEquals(1, asked(b.Id), 'the client got the email');
+        System.assertEquals(0, [SELECT COUNT() FROM Task WHERE WhatId = :b.Id AND Subject LIKE 'Automatic Missing Info:%']);
+        System.assertEquals(BP_MissingInfo.fieldValue(BP_MissingInfo.check(BP_MissingInfo.load(b.Id))), field(b.Id), 'and the field is right in the same run');
+    }
+
     @IsTest
     static void fourJobsEveryFifteenMinutes() {
         // Its own job names: in production the real 4 jobs exist and a test sees them.

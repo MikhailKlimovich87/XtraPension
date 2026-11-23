@@ -100,6 +100,10 @@ export function brief(text, max = 120) {
 
 const blank = (s) => !s || !String(s).trim();
 
+// As 8 linhas do card, sempre nesta ordem e com o mesmo número (John, 20/11/2026: "having these numbered one to
+// eight"). O mandato aparece desde o começo para a numeração não pular.
+const STEP_NO = { s1: 1, posted1: 2, sign: 3, mandate: 4, back: 5, s2: 6, dwp: 7, d45: 8 };
+
 /**
  * c: o claim com os valores dos campos pelo nome da API. ctx: { files, history, envelopes (null = não lido),
  * today ('YYYY-MM-DD'), toDay (ISO -> 'YYYY-MM-DD') }. Devolve as linhas na ordem do card.
@@ -116,7 +120,8 @@ export function buildRows(c, ctx) {
 
     // Linha no molde do Key Docs. state: done (nome em negrito), wait (cinza), warn (âmbar), err (vermelho), act
     // (destacada: alguém precisa agir).
-    const add = (key, label, o) => {
+    const add = (key, text, o) => {
+        const label = `${STEP_NO[key]}. ${text}`;
         const state = o.state || 'wait';
         const details = (o.details || []).filter((d) => d && d.text).map((d, i) => ({ key: `${key}-${i}`, text: d.text, cls: `detail ${d.cls || ''}`.trim() }));
         const hintCls = o.hintCls || (state === 'warn' || state === 'act' ? 'warn' : state === 'err' ? 'err' : '');
@@ -190,11 +195,10 @@ export function buildRows(c, ctx) {
         }
     }
 
-    // 4. Mandato do GoCardless: criado sozinho ao entrar em Signed (createMandate). Só a partir de Signed.
-    if (between(n, SIGNED, LAST_ACTIVE) || signed) {
-        if (!blank(c.GoCardless_Mandate_Id__c)) add('mandate', 'DD mandate', { state: 'done', hint: 'created' });
-        else add('mandate', 'DD mandate', { state: 'warn', hint: 'not created' });
-    }
+    // 4. Mandato do GoCardless: criado sozinho ao entrar em Signed (createMandate). Antes de Signed, "not yet".
+    if (!blank(c.GoCardless_Mandate_Id__c)) add('mandate', 'DD mandate', { state: 'done', hint: 'created' });
+    else if (between(n, SIGNED, LAST_ACTIVE) || signed) add('mandate', 'DD mandate', { state: 'warn', hint: 'not created' });
+    else add('mandate', 'DD mandate', notYet);
 
     // 5. Documentos do cliente na gráfica: só o checkbox do e-mail "CLAIM - BIG ENVELOPE", sem data. O Resend apaga o
     // checkbox também quando falha, então um erro de envio do Stage 2 sem data conta como "chegou".

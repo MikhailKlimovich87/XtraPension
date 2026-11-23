@@ -78,6 +78,23 @@
                                         </button>
                                     </h3>
                                     <template lwc:if={s.open}>
+                                        <template lwc:if={s.facts}>
+                                            <div class="grid facts">
+                                                <template for:each={s.facts.rows} for:item="k">
+                                                    <div key={k.key} class="fld">
+                                                        <div class="slds-form-element slds-form-element_readonly">
+                                                            <span class="slds-form-element__label">{k.label}</span>
+                                                            <div class="slds-form-element__control">
+                                                                <div class="slds-form-element__static">{k.text}</div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </template>
+                                            </div>
+                                            <template lwc:if={s.facts.note}>
+                                                <p class="facts-note">{s.facts.note}</p>
+                                            </template>
+                                        </template>
                                         <div class="slds-section__content grid">
                                             <template for:each={s.cols} for:item="col">
                                                 <div key={col.key} class="col">

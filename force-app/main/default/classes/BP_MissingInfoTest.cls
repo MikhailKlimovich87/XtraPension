@@ -407,4 +407,67 @@ private class BP_MissingInfoTest {
         Test.stopTest();
         System.assert(result.startsWith('Sent to'), result);
     }
+
+    // John, training call of 18/11/2026: with no IBAN yet the list asks for the holder and the IBAN only. The bank's
+    // name, branch address and BIC come from "Get Bank Info" once the IBAN is in.
+    @IsTest
+    static void noIbanAsksOnlyForTheIban() {
+        Basic__c b = claim(new Map<String, Object>{ 'Bank_Country__c' => null, 'Bank_Country_Code__c' => null, 'Bank_Account_Owner_Name__c' => null,
+            'Bank_IBAN__c' => null, 'Bank_BIC__c' => null, 'Bank_Name__c' => null, 'Bank_Address__c' => null, 'Bank_City__c' => null, 'Bank_Post_Code__c' => null });
+        String agent = agentLines(b.Id);
+        System.assert(agent.contains('Bank: account holder name'), agent);
+        System.assert(agent.contains('Bank: IBAN'), agent);
+        System.assert(!agent.contains('BIC') && !agent.contains('branch') && !agent.contains('Bank: name'), agent);
+        String client = clientLines(b.Id);
+        System.assert(client.contains('Your IBAN. It is on your bank statement and in your online banking'), client);
+        System.assert(!client.contains('branch') && !client.contains('BIC') && !client.contains('bank\'s name'), client);
+    }
+
+    // The IBAN is in but the bank was never looked up: its name, branch and BIC are still listed
+    @IsTest
+    static void ibanInButBankNotFilledIsStillListed() {
+        Basic__c b = claim(new Map<String, Object>{ 'Bank_Country__c' => 'Ireland', 'Bank_Country_Code__c' => 'IE', 'Bank_BIC__c' => null,
+            'Bank_Name__c' => null, 'Bank_Address__c' => null });
+        String agent = agentLines(b.Id);
+        System.assert(agent.contains('Bank: BIC'), agent);
+        System.assert(agent.contains('Bank: name, branch street'), agent);
+        System.assert(!agent.contains('IBAN'), agent);
+    }
+
+    // Lives in Australia and no bank country yet: BSB and account number, never an IBAN, and no branch while they are missing
+    @IsTest
+    static void australianWithNoBankYetIsAskedForBsbAndAccountOnly() {
+        Basic__c b = claim(new Map<String, Object>{ 'Current_Address_Abroad_Country_Name__c' => 'Australia', 'Bank_Country__c' => null, 'Bank_Country_Code__c' => null,
+            'Bank_Sort_Code__c' => null, 'Bank_Account__c' => null, 'Bank_IBAN__c' => null, 'Bank_BIC__c' => null, 'Bank_Name__c' => null, 'Bank_Address__c' => null });
+        String agent = agentLines(b.Id);
+        System.assert(agent.contains('Bank: BSB and account number'), agent);
+        System.assert(!agent.contains('IBAN') && !agent.contains('BIC') && !agent.contains('branch') && !agent.contains('Bank: name'), agent);
+
+        // BSB and account number in, bank not looked up yet: now the name and branch are listed
+        update new Basic__c(Id = b.Id, Bank_Sort_Code__c = '062-000', Bank_Account__c = '12345678');
+        agent = agentLines(b.Id);
+        System.assert(!agent.contains('BSB'), agent);
+        System.assert(agent.contains('Bank: name, branch street'), agent);
+    }
+
+    // John, 20/11/2026: anyone who is not single gives the date of marriage, next to the date of death or divorce
+    @IsTest
+    static void widowedDivorcedAndSeparatedAreAskedForTheDateOfMarriage() {
+        Basic__c b = claim(new Map<String, Object>{ 'Claimant_title__c' => 'Mr', 'Partner_Title__c' => 'Mrs', 'Claimant_marital_Status__c' => 'Divorced',
+            'Claimant_date_Of_Marriage__c' => null, 'Claimant_date_Of_Divorce__c' => Date.newInstance(2011, 1, 2) });
+        String agent = agentLines(b.Id);
+        System.assert(agent.contains('Date of marriage'), agent);
+        System.assert(!agent.contains('Date of divorce'), agent);
+        System.assert(clientLines(b.Id).contains('The date you married your former wife'), clientLines(b.Id));
+
+        update new Basic__c(Id = b.Id, Claimant_marital_Status__c = 'Widowed', Claimant_date_Of_Bereavement__c = Date.newInstance(2017, 1, 24));
+        System.assert(agentLines(b.Id).contains('Date of marriage'), agentLines(b.Id));
+        System.assert(clientLines(b.Id).contains('The date you married your late wife'), clientLines(b.Id));
+
+        update new Basic__c(Id = b.Id, Claimant_date_Of_Marriage__c = Date.newInstance(1970, 5, 2));
+        System.assert(!agentLines(b.Id).contains('Date of marriage'), agentLines(b.Id));
+
+        update new Basic__c(Id = b.Id, Claimant_marital_Status__c = 'Single', Claimant_date_Of_Marriage__c = null);
+        System.assert(!agentLines(b.Id).contains('Date of marriage'), agentLines(b.Id));
+    }
 }

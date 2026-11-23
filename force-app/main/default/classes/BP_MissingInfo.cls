@@ -13,7 +13,10 @@
  *  - Parts of one thing are one item (whole address, bank branch, spouse's name and date of birth, from/to dates).
  *  - Records are named (the country, the employer, the child), and the spouse's own rows go under the spouse.
  *  - The spouse is "your husband/wife", "your late husband/wife" or "your former husband/wife" by marital status.
- *  - Bank: BSB and account number for Australia; IBAN and BIC elsewhere (no sort code or account number then).
+ *  - Bank: BSB and account number for Australia; IBAN elsewhere (no sort code or account number then). While that
+ *    number is missing, the bank's name, branch address and BIC are not listed: "Get Bank Info" on the form fills
+ *    them from it (John, training call of 18/11/2026). They are listed once the number is in and they are still empty.
+ *    No bank country yet = the country the client lives in.
  *  - A missing pension start date is for the agent only: it changes the lump sum, so a person decides it.
  *  - No helper at all is optional: the email asks softly and it does not block the claim.
  *  - "Wants a helper?" answered No on the long form (Wants_Helper__c, 11/11/2026): the helper is not listed at all.
@@ -176,6 +179,11 @@ public with sharing class BP_MissingInfo {
             add(items, G_YOU, status == 'Civil Partner' ? 'Date of civil partnership' : 'Date of marriage',
                 status == 'Civil Partner' ? 'The date your civil partnership was registered' : 'The date you got married',
                 new List<String>{ 'Claimant_date_Of_Marriage__c' });
+        }
+        // John, validation call of 20/11/2026: anyone who is not single gives the date of marriage too, next to the date
+        // of death or divorce (the BR1 asks for both). Remarried has its own list below.
+        if ((status == 'Widowed' || status == 'Divorced' || status == 'Separated') && b.Claimant_date_Of_Marriage__c == null) {
+            add(items, G_YOU, 'Date of marriage', 'The date you married your ' + spouseNoun(b), new List<String>{ 'Claimant_date_Of_Marriage__c' });
         }
         if (status == 'Widowed' && b.Claimant_date_Of_Bereavement__c == null) {
             add(items, G_YOU, 'Date of bereavement', 'The date your ' + spouseBase(b) + ' passed away', new List<String>{ 'Claimant_date_Of_Bereavement__c' });
@@ -451,13 +459,19 @@ public with sharing class BP_MissingInfo {
             add(items, G_BANK, 'Bank: whose account it is', 'Whose account the pension should be paid into: yours, a joint account, or a relative\'s',
                 new List<String>{ 'Owns_This_Account__c' });
         }
+        // John, 18/11/2026: the agent asks for the holder, whose account it is and the IBAN (BSB and account number in
+        // Australia). "Get Bank Info" fills the bank's name, branch address and BIC from that number, so they are
+        // listed only once the number is in. Canada has no lookup: everything is asked as before.
+        Boolean au = isAustralianBank(b);
+        Boolean ca = !au && isCanadianBank(b);
+        Boolean numberMissing = au ? (isBlank(b.Bank_Sort_Code__c) || isBlank(b.Bank_Account__c)) : !ca && isBlank(b.Bank_IBAN__c);
         List<String> branch = new List<String>();
         if (isBlank(b.Bank_Address__c)) branch.add('street');
         if (isBlank(b.Bank_City__c)) branch.add('town');
         if (isBlank(b.Bank_Post_Code__c)) branch.add(postcodeWord(b.Bank_Country__c));
         if (isBlank(b.Bank_Country_Code__c)) branch.add('country');
         Boolean noName = isBlank(b.Bank_Name__c);
-        if (noName || !branch.isEmpty()) {
+        if (!numberMissing && (noName || !branch.isEmpty())) {
             String agent = 'Bank: ' + (noName ? 'name' : '') + (noName && !branch.isEmpty() ? ', ' : '') + (branch.isEmpty() ? '' : 'branch ' + joinParts(branch));
             String client = noName && branch.size() >= 2 ? 'Your bank\'s name and branch address'
                 : noName && branch.isEmpty() ? 'Your bank\'s name'
@@ -466,7 +480,7 @@ public with sharing class BP_MissingInfo {
                 : 'The ' + joinParts(branch) + ' of your bank branch';
             add(items, G_BANK, agent, client, new List<String>{ 'Bank_Name__c', 'Bank_Address__c', 'Bank_City__c', 'Bank_Post_Code__c', 'Bank_Country_Code__c' });
         }
-        if (isAustralianBank(b)) {
+        if (au) {
             List<String> parts = new List<String>();
             if (isBlank(b.Bank_Sort_Code__c)) parts.add('BSB');
             if (isBlank(b.Bank_Account__c)) parts.add('account number');
@@ -474,7 +488,7 @@ public with sharing class BP_MissingInfo {
                 add(items, G_BANK, 'Bank: ' + joinParts(parts), 'Your ' + joinParts(parts) + '. You\'ll find ' + (parts.size() > 1 ? 'both' : 'it') + ' on your bank statement or in your online banking',
                     new List<String>{ 'Bank_Sort_Code__c', 'Bank_Account__c' });
             }
-        } else if (isCanadianBank(b)) {
+        } else if (ca) {
             // Canada: institution (3 digits) + transit (5 digits) in Bank_Sort_Code__c, and the account number. No IBAN.
             List<String> parts = new List<String>();
             if (XpCanadaBank.parts(b.Bank_Sort_Code__c) == null) parts.add('institution and transit numbers');
@@ -487,7 +501,7 @@ public with sharing class BP_MissingInfo {
         } else {
             List<String> parts = new List<String>();
             if (isBlank(b.Bank_IBAN__c)) parts.add('IBAN');
-            if (isBlank(b.Bank_BIC__c)) parts.add('BIC (SWIFT) code');
+            else if (isBlank(b.Bank_BIC__c)) parts.add('BIC (SWIFT) code');
             if (!parts.isEmpty()) {
                 add(items, G_BANK, 'Bank: ' + joinParts(parts).replace(' (SWIFT) code', ''),
                     'Your ' + joinParts(parts) + '. ' + (parts.size() > 1 ? 'Both are' : 'It is') + ' on your bank statement and in your online banking',
@@ -910,12 +924,21 @@ public with sharing class BP_MissingInfo {
 
     private static Boolean isAustralianBank(Basic__c b) {
         return (b.Bank_Country_Code__c != null && b.Bank_Country_Code__c.trim().toUpperCase() == 'AU')
-            || (b.Bank_Country__c != null && b.Bank_Country__c.trim().toLowerCase() == 'australia');
+            || (b.Bank_Country__c != null && b.Bank_Country__c.trim().toLowerCase() == 'australia')
+            || livesInWithNoBankCountry(b, 'australia');
     }
 
     private static Boolean isCanadianBank(Basic__c b) {
         return (b.Bank_Country_Code__c != null && b.Bank_Country_Code__c.trim().toUpperCase() == 'CA')
-            || (b.Bank_Country__c != null && b.Bank_Country__c.trim().toLowerCase() == 'canada');
+            || (b.Bank_Country__c != null && b.Bank_Country__c.trim().toLowerCase() == 'canada')
+            || livesInWithNoBankCountry(b, 'canada');
+    }
+
+    // No bank country on the claim yet: the account is where the client lives, so an Australian is asked for the BSB
+    // and not for an IBAN (John, 18/11/2026).
+    private static Boolean livesInWithNoBankCountry(Basic__c b, String country) {
+        return isBlank(b.Bank_Country_Code__c) && isBlank(b.Bank_Country__c)
+            && !isBlank(b.Current_Address_Abroad_Country_Name__c) && b.Current_Address_Abroad_Country_Name__c.trim().toLowerCase() == country;
     }
 
     private static String fromTo(Boolean noFrom, Boolean noTo) {

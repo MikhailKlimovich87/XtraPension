@@ -402,7 +402,9 @@ global class StripeWebhookHandler {
 				}
 			}
 			if (payment == null) {
-				return 'Don\'t found current payment';
+				// Not a Sales payment: a Claims deposit (Basic_Payment__c) gets its own refund e-mail and statuses (XpClaimRefund, 20/11/2026)
+				String claimRefund = XpClaimRefund.handle(paymentIntentId, sourceId, refundMethod, capturedAmount, refundedAmount);
+				return claimRefund != null ? claimRefund : 'Don\'t found current payment';
 			}
 
 			OrgWideEmailAddress[] owea = [

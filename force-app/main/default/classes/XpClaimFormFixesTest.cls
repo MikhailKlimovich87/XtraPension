@@ -641,7 +641,8 @@ private class XpClaimFormFixesTest {
         Messaging.SingleEmailMessage m = BP_PortalUtils.saleEmail(b.Id);
         System.assertNotEquals(null, m, 'the sale email is built (XtraPension_Settings Configuration)');
         String agent = [SELECT Validation_Agent__c FROM Basic__c WHERE Id = :b.Id].Validation_Agent__c;
-        System.assert(m.getHtmlBody().contains('Validation agent ' + agent), m.getHtmlBody());
+        // a label and value row of the card (XpClaimSaleFee.saleBody)
+        System.assert(m.getHtmlBody().contains('>Validation agent</td>') && m.getHtmlBody().contains('>' + agent + '</td>'), m.getHtmlBody());
     }
 
     // ---------------------------------------------------------------- notes for validation + wants a helper (11/11/2026)
