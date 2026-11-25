@@ -12,12 +12,12 @@
 public with sharing class XpLivedWorkedController {
 
     private static final Set<String> EDITABLE = new Set<String>{
-        'Form In Progress', 'Validation Call', 'Form completed', 'Pending Client', 'Agent Check', 'QC Approved'
+        'Form In Progress', 'Validation Call', 'Form completed', 'Pending Client', 'Fix', 'Agent Check', 'QC Approved'
     };
     // O cliente ainda usa o formulário: o passo 2 apaga e recria países e filhos.
-    private static final Set<String> CLIENT_FORM_OPEN = new Set<String>{ 'Form In Progress', 'Validation Call', 'Pending Client' };
+    private static final Set<String> CLIENT_FORM_OPEN = new Set<String>{ 'Form In Progress', 'Validation Call', 'Pending Client', 'Fix' };
     // O pacote existe: refaz IPCBR1, IPC1394, Client Summary, formulários wet e mandato (Stage 1 só se não foi enviado).
-    private static final Set<String> REGENERATE = new Set<String>{ 'Form completed', 'Pending Client', 'Agent Check', 'QC Approved' };
+    private static final Set<String> REGENERATE = new Set<String>{ 'Form completed', 'Pending Client', 'Fix', 'Agent Check', 'QC Approved' };
     private static final Set<String> ASIDE = new Set<String>{ 'On Hold', 'Deposit Refund', 'Closed' };
     private static final String ESIGN = 'Sent for eSignature';
     private static final String SIGNED = 'Signed - Waiting Docs at WDM';

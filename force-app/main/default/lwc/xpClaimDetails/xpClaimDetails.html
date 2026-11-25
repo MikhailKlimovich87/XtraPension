@@ -38,12 +38,15 @@
                         <template lwc:if={t.isForms}>
                             <lightning-tabset variant="scoped" class="editors">
                                 <template for:each={editors} for:item="e">
-                                    <lightning-tab key={e.key} label={e.label} value={e.flow}>
-                                        <lightning-flow
-                                            flow-api-name={e.flow}
-                                            flow-input-variables={flowInputs}
-                                            onstatuschange={handleFlowStatus}
-                                        ></lightning-flow>
+                                    <lightning-tab key={e.flow} label={e.label} value={e.flow}>
+                                        <template for:each={e.runs} for:item="run">
+                                            <lightning-flow
+                                                key={run.key}
+                                                flow-api-name={e.flow}
+                                                flow-input-variables={flowInputs}
+                                                onstatuschange={handleFlowStatus}
+                                            ></lightning-flow>
+                                        </template>
                                     </lightning-tab>
                                 </template>
                             </lightning-tabset>

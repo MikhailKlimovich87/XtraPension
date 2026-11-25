@@ -990,9 +990,10 @@ private class XpClaimFormFixesTest {
         System.assertEquals('01/05/2016', w.q28);
         System.assertEquals('', w.q29);
         System.assertEquals('', w.q30);
-        System.assertEquals(true, w.q31_yes);
-        System.assertEquals(true, w.q32_yes, 'the first marriage ended in divorce');
-        System.assertEquals(false, w.q33_yes);
+        // 23/11/2026: Q31-Q33 are "No" (certified copies are sent, not the originals)
+        System.assertEquals(true, w.q31_no);
+        System.assertEquals(true, w.q32_no, 'the first marriage ended in divorce');
+        System.assertEquals(false, w.q33_no);
         System.assert(w.q64.contains('Former husband: Mr Desmond Victor Waters, born 07/10/1945, National Insurance number: not known.'), w.q64);
         System.assert(w.q64.contains('We married on 19/04/1969.'), w.q64);
         System.assert(w.q64.contains('We divorced on 01/06/1985.'), w.q64);

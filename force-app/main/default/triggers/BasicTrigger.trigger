@@ -8,10 +8,12 @@ trigger BasicTrigger on Basic__c (before insert, before update, after update) {
     switch on Trigger.operationType {
         when BEFORE_INSERT {
             handler.distributeBetweenAgents();
+            handler.partnerGrbFollowsStatePension();
         }
         when BEFORE_UPDATE {
             handler.blockEditsWhileOutForSignature();
             handler.markWorkedInUkAnswered();
+            handler.partnerGrbFollowsStatePension();
         }
         when AFTER_UPDATE {
             handler.generatePdfFiles();

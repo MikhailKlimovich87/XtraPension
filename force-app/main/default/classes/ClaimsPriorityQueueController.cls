@@ -60,6 +60,8 @@ public with sharing class ClaimsPriorityQueueController {
     static final String PENDING = 'Pending Client';
     @TestVisible static final Map<String, String> NEXT_STEPS = new Map<String, String>{
         'Form completed' => 'Check the forms and move the claim to Agent Check',
+        // QC sent it back (the Fix stage, 23/11/2026): the validation agent's move
+        'Fix' => 'QC sent this claim back: fix what the QC note says, then press Send to Validation',
         'Agent Check' => 'QC the claim and move it to QC Approved',
         'QC Approved' => 'Send the DocuSign'
     };
@@ -73,7 +75,7 @@ public with sharing class ClaimsPriorityQueueController {
     static final String SIGNED = 'Signed - Waiting Docs at WDM';
     // Before the DWP: the big envelope and the signed pack are followed in these stages
     @TestVisible static final Set<String> PACK_STAGES = new Set<String>{
-        'Form In Progress', 'Validation Call', 'Form completed', 'Pending Client', 'Agent Check', 'QC Approved', ESIGN, SIGNED
+        'Form In Progress', 'Validation Call', 'Form completed', 'Pending Client', 'Fix', 'Agent Check', 'QC Approved', ESIGN, SIGNED
     };
     // With the DWP: the check team follows these in the Claim Check tab; here only what the last check asks of us
     @TestVisible static final Set<String> DWP_STAGES = new Set<String>{

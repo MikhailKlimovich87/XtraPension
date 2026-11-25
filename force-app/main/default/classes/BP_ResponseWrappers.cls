@@ -349,6 +349,10 @@ public with sharing class BP_ResponseWrappers {
         @AuraEnabled public Boolean isPartner;
         //@AuraEnabled public Boolean verifiedReference;
         //@AuraEnabled public Boolean verificationDetails;
+        // The row's Id, which a form that knows its rows sends back with it, and (only in the answer to a save) the key
+        // that form gave the row, so it learns the Id of a row it has just created (XpPortalRows, 23/11/2026)
+        @AuraEnabled public String recordId;
+        @AuraEnabled public String clientKey;
 
          public CompaniesWrapper(Claimant_Company__c company) {
             this.name = company.Name;
@@ -365,6 +369,8 @@ public with sharing class BP_ResponseWrappers {
             this.verificationStatus = company.Verification_Status__c;
             this.wasCleansed = company.Was_Cleansed__c;
             this.isPartner = company.Is_Partner__c;
+            this.recordId = company.Id;
+            this.clientKey = XpPortalRows.keyOf(company.Id);
             //this.verifiedReference = company.Verified_Reference__c;
             //this.verificationDetails = company.Verification_Details__c;
 

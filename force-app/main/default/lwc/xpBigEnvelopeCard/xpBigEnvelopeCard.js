@@ -129,7 +129,7 @@ function localYmd(iso) {
 }
 
 // "Email corrected pages" (20/11/2026): enquanto o pacote é do cliente para assinar, do Short Form ao DocuSign.
-const CORRECTED_STATUSES = ['Form In Progress', 'Validation Call', 'Form completed', 'Pending Client', 'Agent Check', 'QC Approved'];
+const CORRECTED_STATUSES = ['Form In Progress', 'Validation Call', 'Form completed', 'Pending Client', 'Fix', 'Agent Check', 'QC Approved'];
 
 const errorText = (e) => (e && e.body && e.body.message) || (e && e.message) || 'Something went wrong.';
 

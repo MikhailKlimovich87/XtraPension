@@ -73,8 +73,11 @@ private class BP_ClientSummaryPdfControllerTest {
             First_Name__c = 'Jane',
             Last_Name__c = 'Doe',
 
+            // 23/11/2026 (owner): "Never Had" with a real number in the field is printed as "Yes" with that number.
+            // This method keeps testing what it tested, "Never Had" prints "None": so with no number (it had
+            // AA111111A in the field).
             Has_Nino__c = 'Never Had',
-            Claimant_nino__c = 'AA111111A'
+            Claimant_nino__c = null
         );
 
         insert app;

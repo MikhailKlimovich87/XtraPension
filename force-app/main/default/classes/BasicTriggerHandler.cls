@@ -10,7 +10,9 @@ public without sharing class BasicTriggerHandler {
         'Form In Progress',
         'Validation Call',
         'Form completed',
-        'Pending Client'
+        'Pending Client',
+        // Sent back by QC (23/11/2026): still the validation agent's claim
+        'Fix'
     };
 
     // Every claim from Australia or New Zealand goes to Becky (Fernando, 10 Nov 2026): she takes the
@@ -39,7 +41,7 @@ public without sharing class BasicTriggerHandler {
 
     // The pack exists and has not gone out for signature yet: a data change regenerates it (also used by the editors).
     public static final Set<String> PACK_EDIT_STATUSES = new Set<String>{
-        STATUS_FORM_COMPLETED, 'Pending Client', 'Agent Check', 'QC Approved'
+        STATUS_FORM_COMPLETED, 'Pending Client', 'Fix', 'Agent Check', 'QC Approved'
     };
 
     // One pack regeneration per claim and transaction
@@ -187,6 +189,26 @@ public without sharing class BasicTriggerHandler {
             Basic__c old = oldClaim.get(claim.Id);
             if (old != null && claim.Claimant_Ever_Worked_UK__c != old.Claimant_Ever_Worked_UK__c && claim.Ever_Work_UK_approved__c != true) {
                 claim.Ever_Work_UK_approved__c = true;
+            }
+        }
+    }
+
+    // Before the pack goes out for signature. Later than that the claim is not changed behind the signed Summary.
+    private static final Set<String> BEFORE_SIGNATURE = new Set<String>{
+        'Form In Progress', 'Validation Call', 'Form completed', 'Pending Client', 'Fix', 'Agent Check', 'QC Approved'
+    };
+
+    // John, QC training call of 23/11/2026: a husband or wife who claimed the State Pension claimed the Graduated
+    // Retirement Benefit with it ("if you claim one, you're going to claim the other one as well"). The long form no
+    // longer asks the second question once the first is Yes; this keeps the two together however the claim is
+    // saved (form, Claim page, editor), so IPCBR1 Q13 / Q51 and the Client Summary always agree.
+    public void partnerGrbFollowsStatePension() {
+        for (Basic__c claim : newClaimsList) {
+            // Not for a single claimant: what an earlier status left about a spouse stays as it is, unused
+            if (claim.Partner_State_Pension__c == true && claim.Partner_Graduated_Retirement_Benefit__c != true
+                && claim.Claimant_marital_Status__c != 'Single'
+                && (claim.Status__c == null || BEFORE_SIGNATURE.contains(claim.Status__c))) {
+                claim.Partner_Graduated_Retirement_Benefit__c = true;
             }
         }
     }

@@ -3,7 +3,8 @@ public with sharing class BP_PortalApplicationHelper {
     private static final String CLAIM_PRODUCT = 'Claim - Deposit';
     private static final Set<String> ALLOWED_CURRENCIES = new Set<String>{'EUR', 'USD', 'AUD', 'CAD', 'ZAR', 'NZD'};
     // Statuses in which the client or an agent may still edit the form through the portal
-    private static final Set<String> EDITABLE_STATUSES = new Set<String>{'Form In Progress', 'Validation Call', 'Pending Client'};
+    // Fix (23/11/2026): QC sent the claim back, the validation agent corrects it on the form
+    private static final Set<String> EDITABLE_STATUSES = new Set<String>{'Form In Progress', 'Validation Call', 'Pending Client', 'Fix'};
     // Tests of the Summary submit (step 9): the devs' tests skip it, ours turn it on.
     @TestVisible
     private static Boolean runSubmitInTests = false;
@@ -707,6 +708,9 @@ public with sharing class BP_PortalApplicationHelper {
                         updatedApp.Step__c = nextStep;
                     }
                     BP_PortalUtils.putHmForces(updatedApp, wrapper?.application?.claimant);
+                    // NINO answer, previous marriage, current spouse (on this page): the form marks every section as
+                    // saved after a Next, so before 23/11/2026 they waited for SEND
+                    BP_PortalUtils.putCall1111bClaimant(updatedApp, wrapper);
                     update updatedApp;
                     BP_PortalUtils.createNewClaimantRelation(wrapper);
                 } else if (wrapper?.currentStep == 3) {
@@ -746,7 +750,11 @@ public with sharing class BP_PortalApplicationHelper {
                     } else {
                         updatedApp.Step__c = nextStep;
                     }
+                    // The spouse's NINO answer, "address not known" and UK employers (on this page): before 23/11/2026
+                    // they waited for SEND (the form marks every section as saved after a Next)
+                    BP_PortalUtils.putCall1111bPartner(updatedApp, wrapper);
                     update updatedApp;
+                    BP_PortalUtils.savePartnerEmployers(wrapper?.applicationId, wrapper?.application?.partner);
                 } else if (wrapper?.currentStep == 4) {
                     Basic__c updatedApp = new Basic__c(
                     Id = wrapper?.applicationId,
@@ -806,15 +814,20 @@ public with sharing class BP_PortalApplicationHelper {
                         Id = wrapper?.applicationId,
                         Is_Your_Partner_Currently_Get_Pension__c = wrapper.application?.benefits?.isYourPartnerCurrentlyGetPension!= null ? wrapper.application?.benefits?.isYourPartnerCurrentlyGetPension : false,
                         isYourPartnerCurrentlyGetPensionText__c = String.isNotBlank(wrapper.application?.benefits?.isYourPartnerCurrentlyGetPensionText) ? wrapper.application?.benefits?.isYourPartnerCurrentlyGetPensionText : ''
-     
+
                     );
                     if(wrapper?.isAgentForm) {
                         updatedApp.Agent_Form_Step__c = nextStep;
                     } else {
                         updatedApp.Step__c = nextStep;
                     }
+                    // Since the portal's PR #43 this page also asks the tax questions and the UK properties. Before
+                    // 23/11/2026 its Next saved only the pension answers and the form then marked everything as saved,
+                    // so the claim kept what the autosave had caught (C05612: a postcode half typed) until SEND.
+                    BP_PortalUtils.putTaxQuestions(updatedApp, wrapper.application?.otherInformation);
                     update updatedApp;
-            
+                    BP_PortalUtils.saveUkProperties(wrapper?.applicationId, wrapper?.application?.otherInformation);
+
                 } else if (wrapper?.currentStep == 8) {
                     Basic__c updatedApp = new Basic__c(
                     Id = wrapper?.applicationId,

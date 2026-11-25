@@ -361,6 +361,9 @@ public with sharing class BP_DocuSignController {
         return null;
     }
 
+    // What the callers pass for the Client Summary
+    private static final String SUMMARY_FRAGMENT = 'Summary';
+
     /**
      * Returns the latest published version Ids of all ContentDocuments linked
      * to the given application whose Title contains the given fragment and
@@ -369,13 +372,22 @@ public with sharing class BP_DocuSignController {
     private static Set<Id> findVersionIdsByTitle(Id applicationId, String titleFragment) {
         Set<Id> ids = new Set<Id>();
         for (ContentDocumentLink l : [
-            SELECT ContentDocument.LatestPublishedVersionId, ContentDocument.Title
+            SELECT ContentDocument.LatestPublishedVersionId, ContentDocument.Title, ContentDocument.FileExtension
             FROM ContentDocumentLink
             WHERE LinkedEntityId = :applicationId
               AND (NOT ContentDocument.Title LIKE '%completed%')
         ]) {
             String title = l.ContentDocument?.Title;
-            if (String.isNotBlank(title) && title.containsIgnoreCase(titleFragment)) {
+            if (String.isBlank(title)) {
+                continue;
+            }
+            // Audit of 22/11/2026 (D3): "Summary" took every file with that word in its title, so a note or an upload
+            // called "Summary of the call" went to the client in the envelope. It is the Client Summary alone, the
+            // document BP_ClientSummaryPdfService writes (the PDF titled exactly 'Client Summary').
+            Boolean wanted = titleFragment == SUMMARY_FRAGMENT
+                ? BP_ClientSummaryPdfService.isClientSummary(title, l.ContentDocument.FileExtension)
+                : title.containsIgnoreCase(titleFragment);
+            if (wanted) {
                 ids.add(l.ContentDocument.LatestPublishedVersionId);
             }
         }
@@ -386,12 +398,17 @@ public with sharing class BP_DocuSignController {
     public static List<DocumentWrapper> getForSignatureDocuments(String applicationId) {
         List<DocumentWrapper> documents = new List<DocumentWrapper>();
         for (ContentDocumentLink link : [
-            SELECT ContentDocumentId, ContentDocument.Title
+            SELECT ContentDocumentId, ContentDocument.Title, ContentDocument.FileExtension
             FROM ContentDocumentLink
             WHERE (ContentDocument.Title LIKE '%Summary%' OR ContentDocument.Title LIKE '%ddMandate%')
               AND (NOT ContentDocument.Title LIKE '%completed%')
               AND LinkedEntityId = :applicationId
         ]) {
+            // The same two documents the envelope carries (D3): the mandate, and the Client Summary alone
+            if (!link.ContentDocument.Title.containsIgnoreCase('ddMandate')
+                && !BP_ClientSummaryPdfService.isClientSummary(link.ContentDocument.Title, link.ContentDocument.FileExtension)) {
+                continue;
+            }
             documents.add(new DocumentWrapper(
                 link.ContentDocumentId,
                 link.ContentDocument.Title

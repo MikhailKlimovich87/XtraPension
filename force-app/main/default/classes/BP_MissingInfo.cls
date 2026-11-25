@@ -33,10 +33,11 @@ public with sharing class BP_MissingInfo {
     public static final String COMPLETE = 'Form Fully Completed';
     public static final String CLIENTS_EMAIL = 'clients@xtrapension.com';
     public static final String WHATSAPP = '+353 (0)83 123 4000';
-    private static final Set<String> EDITABLE_STATUSES = new Set<String>{ 'Form In Progress', 'Validation Call', 'Pending Client' };
+    // Fix (23/11/2026): sent back by QC to the validation agent, worked like Pending Client
+    private static final Set<String> EDITABLE_STATUSES = new Set<String>{ 'Form In Progress', 'Validation Call', 'Pending Client', 'Fix' };
     // Estágios do formulário: o painel pede ao cliente só daqui (Form In Progress a QC Approved).
     public static final Set<String> STAGES = new Set<String>{
-        'Form In Progress', 'Validation Call', 'Form completed', 'Pending Client', 'Agent Check', 'QC Approved'
+        'Form In Progress', 'Validation Call', 'Form completed', 'Pending Client', 'Fix', 'Agent Check', 'QC Approved'
     };
     // Vai no assunto de todo email do painel; é também como o painel acha o último.
     public static final String SUBJECT_MARK = 'a few details we still need for your UK State Pension claim';
@@ -135,7 +136,126 @@ public with sharing class BP_MissingInfo {
         history(b, items);
         children(b, items);
         bank(b, items);
+        toCheck(b, items);
         return items;
+    }
+
+    // QC training call of 23/11/2026: two slips seen on the test claim that nothing was catching. For the agent
+    // only, never sent to the client, and they do not block the claim (they can be right as they are).
+    // A third since 24/11/2026 (owner): Q15 of the IPCBR1 printing the husband's or wife's addresses.
+    private static void toCheck(Basic__c b, List<Item> items) {
+        // 1. "Whose account: the claimant's" with another name as the holder (IPC1394 Q15)
+        if (b.Owns_This_Account__c == 'Claimant' && !isBlank(b.Bank_Account_Owner_Name__c) && !isBlank(b.Last_Name__c)
+            && !holderIsClient(b.Bank_Account_Owner_Name__c, b.First_Name__c, b.Last_Name__c)) {
+            String fullName = ((isBlank(b.First_Name__c) ? '' : b.First_Name__c.trim() + ' ') + b.Last_Name__c.trim());
+            items.add(new Item(G_BANK, 'Bank: the account holder "' + b.Bank_Account_Owner_Name__c.trim() + '" is not the client\'s name ('
+                + fullName + '), but the account is marked as the client\'s own. Check the name on the account and whose account it is',
+                null, new List<String>{ 'Bank_Account_Owner_Name__c', 'Owns_This_Account__c' }, true));
+        }
+        // 2. Never in the UK and one country only: they have lived there since birth
+        if (b.Claimant_ever_Lived_UK__c != true && b.Claimant_Ever_Worked_UK__c != true && b.Claimant_dob__c != null) {
+            List<Claimant_Country_lived__c> own = new List<Claimant_Country_lived__c>();
+            for (Claimant_Country_lived__c c : b.ClaimantCountrieslived__r) {
+                if (c.Is_Partner__c != true) own.add(c);
+            }
+            if (own.size() == 1 && own[0].From_date__c != null && own[0].From_date__c != b.Claimant_dob__c) {
+                String place = isBlank(own[0].Name) ? 'the country' : own[0].Name.trim();
+                items.add(new Item(G_HISTORY, 'Countries lived: ' + place + ' from ' + shortDate(own[0].From_date__c)
+                    + ', but the client never lived or worked in the UK and no other country is listed. Lived there since birth? Then it is from '
+                    + shortDate(b.Claimant_dob__c) + ' (the date of birth)',
+                    null, new List<String>{ 'ClaimantCountrieslived__r' }, true));
+            }
+        }
+        // 3. Lived in the UK, no UK address of their own on file, and the husband's or wife's addresses are: the
+        //    IPCBR1 prints those in Q15 (BP_BR1_Wrapper: the forms of a claim on the spouse's record only ask for
+        //    the spouse's past UK addresses). Usually right, it was the marital home, but only a person can tell.
+        if (!isSingle(b) && b.Claimant_ever_Lived_UK__c == true) {
+            Integer ownAddresses = 0;
+            Integer spouseAddresses = 0;
+            for (Claimant_Company__c co : b.Claimant_Companies__r) {
+                if (co.Is_Addresses__c != true) continue;
+                if (co.Is_Partner__c == true) spouseAddresses++;
+                else ownAddresses++;
+            }
+            if (ownAddresses == 0 && spouseAddresses > 0) {
+                items.add(new Item(G_HISTORY, 'UK addresses: the client lived in the UK and has no UK address of their own on file, so Q15 of the IPCBR1 is printing the '
+                    + spouseNoun(b) + '\'s UK addresses. Check they were the client\'s home too, or add the client\'s own in Lived & Worked',
+                    null, new List<String>{ 'Claimant_Companies__r' }, true));
+            }
+        }
+    }
+
+    // True when the holder reads as the client: the surname is there as a whole word ("O Brien" and "O'Brien" are one
+    // word here, "Sultana" is not "Sultan"), and the given name agrees: the first name itself, or nothing but initials
+    // with the client's among them ("T Hayes", "R A Donaldson"). "Patrick M Sultan" is not Megan Sultan. Accents and
+    // hyphens do not matter ("Seán" = "Sean", "Mary-Jane" = "Mary Jane"); titles and "and" are skipped.
+    private static final Set<String> NAME_NOISE = new Set<String>{ 'mr', 'mrs', 'ms', 'miss', 'dr', 'prof', 'and', 'or', 'the' };
+
+    @TestVisible
+    private static Boolean holderIsClient(String holder, String firstName, String lastName) {
+        List<String> words = nameWords(holder);
+        String last = String.join(nameWords(lastName), '');
+        if (String.isBlank(last) || words.isEmpty()) return true; // nothing to compare
+        Integer at = -1;
+        Integer span = 0;
+        for (Integer i = 0; i < words.size() && at < 0; i++) {
+            String joined = '';
+            for (Integer j = i; j < words.size() && j < i + 3; j++) {
+                joined += words[j];
+                if (joined == last) {
+                    at = i;
+                    span = j - i + 1;
+                    break;
+                }
+            }
+        }
+        if (at < 0) return false;
+        List<String> given = new List<String>();
+        for (Integer i = 0; i < words.size(); i++) {
+            if ((i < at || i >= at + span) && !NAME_NOISE.contains(words[i])) given.add(words[i]);
+        }
+        List<String> firstWords = new List<String>();
+        for (String word : nameWords(firstName)) {
+            if (!NAME_NOISE.contains(word)) firstWords.add(word);
+        }
+        if (firstWords.isEmpty() || given.isEmpty()) return true; // "Mr & Mrs Sultan", or no first name on the claim
+        String first = firstWords[0];
+        Boolean onlyInitials = true;
+        for (String word : given) {
+            if (word == first) return true;
+            if (word.length() > 1) onlyInitials = false;
+        }
+        // the claim has an initial for a first name: any given name of the holder that starts with it
+        if (first.length() == 1) {
+            for (String word : given) {
+                if (word.startsWith(first)) return true;
+            }
+            return false;
+        }
+        if (!onlyInitials) return false;
+        for (String word : given) {
+            if (first.startsWith(word)) return true;
+        }
+        return false;
+    }
+
+    // The words of a name in plain lower-case letters
+    private static List<String> nameWords(String name) {
+        List<String> words = new List<String>();
+        if (name == null) return words;
+        String plain = name.toLowerCase()
+            .replaceAll('[àáâãäå]', 'a').replaceAll('[èéêë]', 'e')
+            .replaceAll('[ìíîï]', 'i').replaceAll('[òóôõöø]', 'o')
+            .replaceAll('[ùúûü]', 'u').replace('ñ', 'n').replace('ç', 'c')
+            .replace('\'', '').replace('’', '');
+        for (String word : plain.split('[^a-z]+')) {
+            if (String.isNotBlank(word)) words.add(word);
+        }
+        return words;
+    }
+
+    private static String shortDate(Date d) {
+        return String.valueOf(d.day()).leftPad(2, '0') + '/' + String.valueOf(d.month()).leftPad(2, '0') + '/' + d.year();
     }
 
     private static void aboutYou(Basic__c b, List<Item> items) {
@@ -168,10 +288,20 @@ public with sharing class BP_MissingInfo {
         }
 
         // "Forgot" (Short Form or long form, 11/11/2026 17h13): never asked, the DWP traces it
-        if (b.Claimant_hasNino__c && isBlank(b.Claimant_nino__c) && b.Has_Nino__c != 'Forgot') {
+        // Review of 24/11/2026: "no number" is no REAL number (XpClaimNino.asNino), not only a blank box: "NA" or "none"
+        // with the old tick box on printed Yes with no box and nothing asked for the number
+        if (b.Claimant_hasNino__c && XpClaimNino.asNino(b.Claimant_nino__c) == null && b.Has_Nino__c != 'Forgot') {
             add(items, G_YOU, 'NINO',
                 'Your UK National Insurance number. It is on old UK payslips, P60s and letters from HMRC or the DWP. If you can\'t find it, tell us and we will trace it',
                 new List<String>{ 'Claimant_nino__c' });
+        }
+        // Owner's decision of 23/11/2026 (audit B2 / E9 / F10): "ever had a UK NINO?" was never answered (no answer,
+        // the old tick box off) and no real number is on file. The IPCBR1 and the IPC1394 ticked "No" for it; they
+        // now tick neither box (XpClaimNino.answerToPrint), so the question is asked.
+        if (XpClaimNino.answerToPrint(b.Has_Nino__c, b.Claimant_hasNino__c, b.Claimant_nino__c) == null) {
+            add(items, G_YOU, 'NINO: "ever had one?" not answered',
+                'Whether you ever had a UK National Insurance number, and the number if you know it. It is on old UK payslips, P60s and letters from HMRC or the DWP',
+                new List<String>{ 'Has_Nino__c', 'Claimant_nino__c' });
         }
 
         String status = b.Claimant_marital_Status__c;
@@ -265,9 +395,17 @@ public with sharing class BP_MissingInfo {
             add(items, G_SPOUSE, capitalise(noun) + ': ' + joinParts(idParts), 'The ' + joinParts(idParts) + ' of your ' + noun,
                 new List<String>{ 'Partner_Title__c', 'Partner_Surname__c', 'Partner_DOB__c' });
         }
-        if (b.Partner_Has_Nino__c && isBlank(b.Partner_Nino__c) && b.Partner_Has_Nino_values__c != 'Forgot') {
+        // Review of 24/11/2026: "no number" is no REAL number (XpClaimNino.asNino), not only a blank box: "NA" or "none"
+        // with the old tick box on printed Yes with no box and nothing asked for the number
+        if (b.Partner_Has_Nino__c && XpClaimNino.asNino(b.Partner_Nino__c) == null && b.Partner_Has_Nino_values__c != 'Forgot') {
             add(items, G_SPOUSE, capitalise(noun) + ': NINO', 'The UK National Insurance number of your ' + noun + ', if ' + spousePronoun(b) + ' had one',
                 new List<String>{ 'Partner_Nino__c' });
+        }
+        // Track B / C, never answered and no NINO on file (owner, 24/11/2026): asked as the client's own is
+        if (spouseNinoNotAnswered(b)) {
+            add(items, G_SPOUSE, capitalise(noun) + ': NINO: "ever had one?" not answered',
+                'Whether your ' + noun + ' ever had a UK National Insurance number, and the number if you know it. It is on old UK payslips, P60s and letters from HMRC or the DWP',
+                new List<String>{ 'Partner_Has_Nino_values__c', 'Partner_Nino__c' });
         }
         List<String> addressParts = new List<String>();
         if (isBlank(b.Partner_Address1__c)) addressParts.add('street address');
@@ -856,12 +994,26 @@ public with sharing class BP_MissingInfo {
     private static Boolean needsSpouseEmployers(Basic__c b) {
         if (isSingle(b)) return false;
         if (b.Track__c != 'B' && b.Track__c != 'C') return false;
+        // Never answered, no NINO on file: like "Forgot" (owner, 24/11/2026)
+        if (spouseNinoNotAnswered(b)) return true;
         // "Forgot" from the Short Form stays set after the NINO is found: a NINO on the claim ends the trace
         if ((b.Partner_Has_Nino_values__c == 'Forgot' && isBlank(b.Partner_Nino__c)) || b.Claimant_marital_Status__c == 'Widowed') return true;
         if (b.Claimant_marital_Status__c == 'Remarried' && b.Previous_Marriage_Ended__c == 'Widowed') return true;
         // On a UK pension the DWP already holds the record: with the NINO on the claim the employers add nothing
         // (John and Fernando, 17/11/2026). Without the NINO they are still what finds it.
         return (b.Partner_State_Pension__c == true || b.Partner_Claiming_UK_Pension__c == true) && isBlank(b.Partner_Nino__c);
+    }
+
+    // Owner's decision of 24/11/2026: on a claim made on the husband's or wife's record (track B or C), their "ever had
+    // a UK NINO?" never answered (no answer, the old tick box off) with no real NINO on file (XpClaimNino.asNino: "NA",
+    // "none" and "NOT KNOWN" are not one) is treated like "Forgot": the number is asked (spouse) and so are their UK
+    // employers (needsSpouseEmployers), which is what lets the DWP trace their record. Track A (the claim is on the
+    // client's own record): nothing new is asked. A claim with no marital status yet asks that first.
+    @TestVisible
+    private static Boolean spouseNinoNotAnswered(Basic__c b) {
+        if (b.Track__c != 'B' && b.Track__c != 'C') return false;
+        if (!hasSpouse(b)) return false;
+        return isBlank(b.Partner_Has_Nino_values__c) && b.Partner_Has_Nino__c != true && XpClaimNino.asNino(b.Partner_Nino__c) == null;
     }
 
     // The spouse's sex from their own title, else the opposite of the claimant's, else neutral.

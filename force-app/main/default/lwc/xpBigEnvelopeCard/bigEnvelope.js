@@ -14,8 +14,8 @@ const POSTED = 9;
 const PAST_45D = 11;
 const LAST_ACTIVE = 16; // Closed Won; depois vêm On Hold, Deposit Refund, Closed (fora da ordem)
 
-/** 1..19 pela ordem do path, 0 quando desconhecido. */
-export const stageNo = (status) => STAGES.indexOf(status) + 1;
+/** 1..19 pela ordem do path, 0 quando desconhecido. "Fix" (QC devolveu à validação, 23/11/2026) conta como Pending Client. */
+export const stageNo = (status) => STAGES.indexOf(status === 'Fix' ? 'Pending Client' : status) + 1;
 const between = (n, a, b) => n >= a && n <= b;
 
 /** Mesma classificação do BP_DocumentsContentController (contains, maiúsculas importam, a ordem importa). */

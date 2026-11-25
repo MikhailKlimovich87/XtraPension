@@ -1,0 +1,79 @@
+<apex:page readOnly="true" standardController="Application__c" extensions="LetterOfAuthorityPdf" id="LetterOfAuthority" sidebar="false" renderAs="advanced_pdf" standardStylesheets="false" showHeader="false" applyHtmlTag="false" applyBodyTag="false">
+<!-- Letter of Authority (replaces the form 64-8). Layout and text approved by John Ring on 23/11/2026.
+     \s1\ and \d1\ are DocuSign's default auto-place tags (signature, date signed), printed in white. -->
+<html>
+<head>
+<style>
+    @page { size: 210mm 297mm; margin: 14mm 16mm 12mm 16mm; }
+    body { font-family: Arial, Helvetica, sans-serif; font-size: 11pt; color: #000; line-height: 1.3; }
+    p { margin: 0 0 9pt 0; }
+    .header { width: 100%; border-collapse: collapse; }
+    .header td { vertical-align: top; padding: 0; }
+    .to { width: 55%; }
+    .from { width: 45%; padding-left: 18mm; }
+    .title { text-align: center; font-weight: bold; margin: 16pt 0 12pt 0; }
+    .section { font-weight: bold; margin: 12pt 0 4pt 0; }
+    .details { width: 100%; border-collapse: collapse; }
+    .details td { vertical-align: top; padding: 1.5pt 0; }
+    .details td.label { width: 37%; font-weight: bold; }
+    .sign { width: 100%; border-collapse: collapse; margin-top: 30pt; }
+    .sign td { vertical-align: bottom; padding: 0; }
+    .anchor-s { color: #ffffff; font-size: 14pt; }
+    .anchor-d { color: #ffffff; font-size: 10pt; }
+</style>
+</head>
+<body>
+    <table class="header">
+        <tr>
+            <td class="to">NIC &amp; EO<br/>HMRC<br/>BX9 1AN</td>
+            <td class="from">
+                {!clientName}
+                <apex:repeat value="{!addressLines}" var="line"><br/>{!line}</apex:repeat>
+            </td>
+        </tr>
+    </table>
+
+    <div class="title">Limited Agent Authorisation for {!agentName} - Letter of Authority</div>
+
+    <p>Dear Sir or Madam</p>
+    <p>I authorise {!agentName} to deal with HMRC on my behalf regarding all aspects of National Insurance contributions, including my application to pay voluntary National Insurance Contributions (form CF83). <b>Please copy them on all correspondence you send me.</b></p>
+    <p>This is a request for limited authorisation, as per HMRC guidance &#8216;Authorising an agent to deal with your tax affairs&#8217;. I am writing to you because you no longer accept form 64-8 for limited authorisation.</p>
+
+    <div class="section">My Details</div>
+    <table class="details">
+        <tr><td class="label">Full name</td><td>{!clientName}</td></tr>
+        <apex:outputPanel layout="none" rendered="{!NOT(ISBLANK(maidenName))}">
+            <tr><td class="label">Maiden / previous name(s)</td><td>{!maidenName}</td></tr>
+        </apex:outputPanel>
+        <tr><td class="label">Date of Birth</td><td>{!dateOfBirth}</td></tr>
+        <tr><td class="label">National Insurance number</td><td>{!IF(ISBLANK(nino), 'Not known', nino)}</td></tr>
+        <tr><td class="label">Current address</td><td>{!currentAddress}</td></tr>
+        <apex:outputPanel layout="none" rendered="{!NOT(ISBLANK(previousUkAddress))}">
+            <tr><td class="label">Previous UK address</td><td>{!previousUkAddress}</td></tr>
+        </apex:outputPanel>
+        <apex:outputPanel layout="none" rendered="{!NOT(ISBLANK(telephone))}">
+            <tr><td class="label">Telephone</td><td>{!telephone}</td></tr>
+        </apex:outputPanel>
+    </table>
+
+    <div class="section">Authorised Agent</div>
+    <table class="details">
+        <tr><td class="label">Agent</td><td>{!agentName}</td></tr>
+        <tr><td class="label">Agent Address</td><td>{!agentAddress}</td></tr>
+        <tr><td class="label">Agent Tel</td><td>{!agentTel}</td></tr>
+        <tr><td class="label">Agent Reference Number (ARN)</td><td>{!agentArn}</td></tr>
+        <tr><td class="label">SA Agent Code</td><td>{!agentSaCode}</td></tr>
+        <tr><td class="label">Agent&#8217;s Client Reference</td><td>{!clientReference}</td></tr>
+    </table>
+
+    <p style="margin-top: 16pt;">Yours Sincerely</p>
+    <table class="sign">
+        <tr>
+            <td style="width: 55%;"><b>Signature:</b> <span class="anchor-s">\s1\</span>________________________</td>
+            <td style="width: 45%;"><b>Date:</b> <span class="anchor-d">\d1\</span></td>
+        </tr>
+    </table>
+    <p style="margin-top: 10pt;"><b>{!clientName}</b></p>
+</body>
+</html>
+</apex:page>

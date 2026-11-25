@@ -1,9 +1,36 @@
 public with sharing class BP_RequestWrappers {
-    // Every wrapper reads an empty string as null with replaceAll('""', 'null'). That also hits a text that ENDS with a
-    // double quote (JSON: ...said \"yes\""), turning it into broken JSON, so the whole save failed. The long form's body
-    // and its application object, which carry the free-text notes, skip a "" that follows a backslash (11/11/2026).
+    // An empty answer ("") is read as null: every wrapper below passes its JSON through here. The plain
+    // replaceAll('""', 'null') they used also hit a text that ENDS with a double quote (JSON: ...said \"yes\""),
+    // turning it into broken JSON, so the whole save failed. A "" that follows a backslash is the end of such a text,
+    // never an empty answer (in JSON an empty answer follows a colon, a comma or a bracket), and is left alone.
+    // 11/11/2026: the long form's body and its application object. 23/11/2026 (audit of 22/11, A8): every section of
+    // the long form and the whole Short Form; before, a name, an address or a bank name ending in a quote, or a text
+    // of just two quotes, still failed there, because each section is serialised and parsed again on its own.
+    //
+    // 24/11/2026: no regular expression any more. replaceAll('(?<!\\\\)""', 'null') stopped with "Regex too
+    // complicated" (it cannot be caught) on a body of about 325,000 characters (measured; the plain pattern lasted to
+    // about 470,000), and the long form's body can be 410,000 with every notes box full. The loop below gives the
+    // same text for any input: each "" from the left, not overlapping, unless the character before it is a backslash.
     public static String blankToNull(String json) {
-        return json.replaceAll('(?<!\\\\)""', 'null');
+        Integer at = json.indexOf('""');
+        if (at < 0) {
+            return json;
+        }
+        List<String> parts = new List<String>();
+        Integer copied = 0;
+        while (at >= 0) {
+            if (at > 0 && json.charAt(at - 1) == 92) {
+                // \"" : the quote that ends a text ending in a quote
+                at = json.indexOf('""', at + 1);
+                continue;
+            }
+            parts.add(json.substring(copied, at));
+            parts.add('null');
+            copied = at + 2;
+            at = json.indexOf('""', copied);
+        }
+        parts.add(json.substring(copied));
+        return String.join(parts, '');
     }
 
     // Call of 11/11/2026 17h13 (docs/claims-call-1111b/CONTRACT.md): keys a field is written from only when the form
@@ -57,7 +84,7 @@ public with sharing class BP_RequestWrappers {
         public String friendFirstName;
 
         public ApplicationCreateDataWrapper(String inputData) {
-            ApplicationCreateDataWrapper wrapper = (ApplicationCreateDataWrapper) JSON.deserialize(inputData.replaceAll('""', 'null'), ApplicationCreateDataWrapper.class);
+            ApplicationCreateDataWrapper wrapper = (ApplicationCreateDataWrapper) JSON.deserialize(BP_RequestWrappers.blankToNull(inputData), ApplicationCreateDataWrapper.class);
             this.id = wrapper.id;
             this.amount = wrapper.amount;
             this.email = wrapper.email;
@@ -228,7 +255,7 @@ public with sharing class BP_RequestWrappers {
         // form build that does not send it: the claim keeps what it has.
         public Boolean wantsHelper;
         public ApplicationContactCommunication(String inputData) {
-            ApplicationContactCommunication wrapper = (ApplicationContactCommunication) JSON.deserialize(inputData.replaceAll('""', 'null'), ApplicationContactCommunication.class);
+            ApplicationContactCommunication wrapper = (ApplicationContactCommunication) JSON.deserialize(BP_RequestWrappers.blankToNull(inputData), ApplicationContactCommunication.class);
             this.firstName = wrapper.firstName;
             this.lastName = wrapper.lastName;
             this.tel = wrapper.tel;
@@ -279,6 +306,11 @@ public with sharing class BP_RequestWrappers {
         // Dynamic lists
         public List<CountryLivedWrapper> countriesLived;
         public List<CompaniesWrapper> ukCompanies;
+        // The Ids of the loaded employer rows removed with the bin button; sent ([] when none) by a form that knows
+        // its rows, null from one that does not (XpPortalRows, 23/11/2026). Dropped: rows removed with the bin button
+        // whose Id the form never learnt (typed, saved, the answer lost); deleted when found, never created.
+        public List<String> ukCompaniesRemoved;
+        public List<CompaniesWrapper> ukCompaniesDropped;
         // Married / Widowed section
         public Boolean selfEmployedUK;
         public Boolean marriedWomansStamp;
@@ -318,7 +350,7 @@ public with sharing class BP_RequestWrappers {
 
         public ClaimantWrapper(String inputData) {
             System.debug(inputData);
-            ClaimantWrapper wrapper = (ClaimantWrapper) JSON.deserialize(inputData.replaceAll('""', 'null'), ClaimantWrapper.class);
+            ClaimantWrapper wrapper = (ClaimantWrapper) JSON.deserialize(BP_RequestWrappers.blankToNull(inputData), ClaimantWrapper.class);
             this.addressValidated = wrapper.addressValidated;
             //this.verificationDetails = wrapper.verificationDetails;
             this.wasCleansed = wrapper.wasCleansed;
@@ -392,6 +424,8 @@ public with sharing class BP_RequestWrappers {
                     this.ukCompanies.add(new CompaniesWrapper(JSON.serialize(itemwrap)));
                 }
             }
+            this.ukCompaniesRemoved = wrapper.ukCompaniesRemoved;
+            this.ukCompaniesDropped = wrapper.ukCompaniesDropped;
             this.children = new List<ChildrenWrapper>();
             if(wrapper.children != null) {    
                 for(ChildrenWrapper itemwrap : wrapper.children) {
@@ -458,7 +492,7 @@ public with sharing class BP_RequestWrappers {
         public String socialSecurityNumber;
         public Boolean isLiveHereNow;
         public CountryLivedWrapper(String inputData) {
-            CountryLivedWrapper wrapper = (CountryLivedWrapper) JSON.deserialize(inputData.replaceAll('""', 'null'), CountryLivedWrapper.class);
+            CountryLivedWrapper wrapper = (CountryLivedWrapper) JSON.deserialize(BP_RequestWrappers.blankToNull(inputData), CountryLivedWrapper.class);
             this.country = wrapper.country;
             this.countryName = wrapper.countryName;
             this.fromDate = wrapper.fromDate;
@@ -494,8 +528,16 @@ public with sharing class BP_RequestWrappers {
         //public Boolean verificationDetails;
         
 
+        // A form that knows its rows (XpPortalRows, 23/11/2026): the Id the row was loaded with, the form's own key
+        // for it (answered back once saved), false when the person did not touch a loaded row, and what a changed
+        // row was before (as loaded or as last sent, most recent first). Null from a form that sends none of it.
+        public String recordId;
+        public String clientKey;
+        public Boolean changed;
+        public List<CompaniesWrapper> was;
+
          public CompaniesWrapper(String inputData) {
-            CompaniesWrapper wrapper = (CompaniesWrapper) JSON.deserialize(inputData.replaceAll('""', 'null'), CompaniesWrapper.class);
+            CompaniesWrapper wrapper = (CompaniesWrapper) JSON.deserialize(BP_RequestWrappers.blankToNull(inputData), CompaniesWrapper.class);
             this.name = wrapper.name;
             this.fromDate = wrapper.fromDate;
             this.toDate = wrapper.toDate;
@@ -510,6 +552,10 @@ public with sharing class BP_RequestWrappers {
             this.wasCleansed = wrapper.wasCleansed;
             //this.verifiedReference = wrapper.verifiedReference;
             this.verificationStatus = wrapper.verificationStatus;
+            this.recordId = wrapper.recordId;
+            this.clientKey = wrapper.clientKey;
+            this.changed = wrapper.changed;
+            this.was = wrapper.was;
 
         }
 
@@ -540,7 +586,7 @@ public with sharing class BP_RequestWrappers {
         public String nino;
 
         public ChildrenWrapper(String inputData) {
-            ChildrenWrapper wrapper = (ChildrenWrapper) JSON.deserialize(inputData.replaceAll('""', 'null'), ChildrenWrapper.class);
+            ChildrenWrapper wrapper = (ChildrenWrapper) JSON.deserialize(BP_RequestWrappers.blankToNull(inputData), ChildrenWrapper.class);
             this.name = wrapper.name;
             this.dob = wrapper.dob;
             this.mindedFromDate = wrapper.mindedFromDate;
@@ -566,7 +612,7 @@ public with sharing class BP_RequestWrappers {
         public String isWaitingUkBenefitsText;
 
         public ClaimantBenefitsWrapper(String inputData) {
-            ClaimantBenefitsWrapper wrapper = (ClaimantBenefitsWrapper) JSON.deserialize(inputData.replaceAll('""', 'null'), ClaimantBenefitsWrapper.class);
+            ClaimantBenefitsWrapper wrapper = (ClaimantBenefitsWrapper) JSON.deserialize(BP_RequestWrappers.blankToNull(inputData), ClaimantBenefitsWrapper.class);
             this.bereavement = wrapper.bereavement;
             this.graduatedRetirement = wrapper.graduatedRetirement;
             this.statePension = wrapper.statePension;
@@ -594,7 +640,7 @@ public with sharing class BP_RequestWrappers {
         public String isWaitingUkBenefitsText;
 
         public PartnerBenefitsWrapper(String inputData) {
-            PartnerBenefitsWrapper wrapper = (PartnerBenefitsWrapper) JSON.deserialize(inputData.replaceAll('""', 'null'), PartnerBenefitsWrapper.class);
+            PartnerBenefitsWrapper wrapper = (PartnerBenefitsWrapper) JSON.deserialize(BP_RequestWrappers.blankToNull(inputData), PartnerBenefitsWrapper.class);
             this.bereavement = wrapper.bereavement;
             this.graduatedRetirement = wrapper.graduatedRetirement;
             this.statePension = wrapper.statePension;
@@ -640,6 +686,9 @@ public with sharing class BP_RequestWrappers {
         public String referenceOnAnyDWPLetters;
         // The spouse's UK employers (long form, shown when the spouse gets a UK State Pension; devs 11/11/2026)
         public List<CompaniesWrapper> ukCompanies;
+        // As ClaimantWrapper.ukCompaniesRemoved / ukCompaniesDropped, for the spouse's employers
+        public List<String> ukCompaniesRemoved;
+        public List<CompaniesWrapper> ukCompaniesDropped;
         public String state;
         public String stateName;
         // Call of 11/11/2026 17h13 (docs/claims-call-1111b/CONTRACT.md). Null when the form does not send them.
@@ -650,7 +699,7 @@ public with sharing class BP_RequestWrappers {
         //public Boolean verificationDetails;
 
         public PartnerWrapper(String inputData) {
-            PartnerWrapper wrapper = (PartnerWrapper) JSON.deserialize(inputData.replaceAll('""', 'null'), PartnerWrapper.class);
+            PartnerWrapper wrapper = (PartnerWrapper) JSON.deserialize(BP_RequestWrappers.blankToNull(inputData), PartnerWrapper.class);
             this.title = wrapper.title;
             this.surname = wrapper.surname;
             this.firstName = wrapper.firstName;
@@ -678,6 +727,8 @@ public with sharing class BP_RequestWrappers {
             this.claimingUKPension = wrapper.claimingUKPension;
             this.referenceOnAnyDWPLetters = wrapper.referenceOnAnyDWPLetters;
             this.ukCompanies = wrapper.ukCompanies == null ? new List<CompaniesWrapper>() : wrapper.ukCompanies;
+            this.ukCompaniesRemoved = wrapper.ukCompaniesRemoved;
+            this.ukCompaniesDropped = wrapper.ukCompaniesDropped;
             this.state = wrapper.state == 'IE' ? wrapper.state : CountryCodeHelper.getCountryStateISOByName(wrapper.state);
             this.stateName = wrapper.state;
             this.hasNinoValue = wrapper.hasNinoValue;
@@ -727,7 +778,7 @@ public with sharing class BP_RequestWrappers {
         public Boolean everPayReducedUKnino;
 
         public PensionWrapper(String inputData) {
-            PensionWrapper wrapper = (PensionWrapper) JSON.deserialize(inputData.replaceAll('""', 'null'), PensionWrapper.class);
+            PensionWrapper wrapper = (PensionWrapper) JSON.deserialize(BP_RequestWrappers.blankToNull(inputData), PensionWrapper.class);
             this.claimingFromToday = wrapper.claimingFromToday;
             this.startDate = wrapper.startDate;
             this.workAfterPensionAge = wrapper.workAfterPensionAge;
@@ -768,7 +819,7 @@ public with sharing class BP_RequestWrappers {
         public Boolean is4weeks;
 
         public BankWrapper(String inputData) {
-            BankWrapper wrapper = (BankWrapper) JSON.deserialize(inputData.replaceAll('""', 'null'), BankWrapper.class);
+            BankWrapper wrapper = (BankWrapper) JSON.deserialize(BP_RequestWrappers.blankToNull(inputData), BankWrapper.class);
             this.account = wrapper.account;
             this.accountOwnerName = wrapper.accountOwnerName;
             this.accountOwnerEmail = wrapper.accountOwnerEmail;
@@ -813,7 +864,11 @@ public with sharing class BP_RequestWrappers {
         public String fileName;
 
         public UploadDocumentDataWrapper(String jsonString) {
-            UploadDocumentDataWrapper wrapper = (UploadDocumentDataWrapper) JSON.deserialize(jsonString.replaceAll('""', 'null'), UploadDocumentDataWrapper.class);
+            // replace, not replaceAll: replaceAll is a regular expression, and on an answer of 500,000 characters or more
+            // (an IPCBR1 of about 375 KB) it throws "Regex too complicated", which cannot be caught: the document was
+            // simply not saved (found in testing on 23/11/2026; real forms were within 500 bytes of it). The result
+            // is the same text: there is nothing in '""' for a pattern to read.
+            UploadDocumentDataWrapper wrapper = (UploadDocumentDataWrapper) JSON.deserialize(jsonString.replace('""', 'null'), UploadDocumentDataWrapper.class);
             this.recordId = wrapper.recordId;
             this.base64 = wrapper.base64;
             this.fileType = wrapper.fileType;
@@ -839,7 +894,7 @@ public with sharing class BP_RequestWrappers {
         public Set<String> trackBKeys = new Set<String>();
 
         public ShortApplicationDataWrapper(String inputData) {
-            ShortApplicationDataWrapper wrapper = (ShortApplicationDataWrapper) JSON.deserialize(inputData.replaceAll('""', 'null'), ShortApplicationDataWrapper.class);
+            ShortApplicationDataWrapper wrapper = (ShortApplicationDataWrapper) JSON.deserialize(BP_RequestWrappers.blankToNull(inputData), ShortApplicationDataWrapper.class);
             this.applicationId = wrapper.applicationId;
             this.clientKeys = BP_RequestWrappers.sentKeys(inputData, 'client');
             this.trackBKeys = BP_RequestWrappers.sentKeys(inputData, 'trackB');
@@ -862,7 +917,7 @@ public with sharing class BP_RequestWrappers {
     //     public FormDataWrapper formData;
 
     //     public ApplicationWrapper(String inputData) {
-    //         ApplicationWrapper wrapper = (ApplicationWrapper) JSON.deserialize(inputData.replaceAll('""', 'null'), ApplicationWrapper.class);
+    //         ApplicationWrapper wrapper = (ApplicationWrapper) JSON.deserialize(BP_RequestWrappers.blankToNull(inputData), ApplicationWrapper.class);
     //         if(wrapper.formData != null) {
     //             this.formData = new FormDataWrapper(JSON.serialize(wrapper.formData));
     //         } else {
@@ -886,7 +941,7 @@ public with sharing class BP_RequestWrappers {
         public TrackCWrapper trackC;
 
         public FormDataWrapper(String inputData) {
-            FormDataWrapper wrapper = (FormDataWrapper) JSON.deserialize(inputData.replaceAll('""', 'null'), FormDataWrapper.class);
+            FormDataWrapper wrapper = (FormDataWrapper) JSON.deserialize(BP_RequestWrappers.blankToNull(inputData), FormDataWrapper.class);
             if(wrapper.client != null) {
                 this.client = new ClientWrapper(JSON.serialize(wrapper.client));
             } else {
@@ -963,7 +1018,7 @@ public with sharing class BP_RequestWrappers {
         //public Boolean verificationDetails;
       
         public ClientWrapper(String inputData) {
-            ClientWrapper wrapper = (ClientWrapper) JSON.deserialize(inputData.replaceAll('""', 'null'), ClientWrapper.class);
+            ClientWrapper wrapper = (ClientWrapper) JSON.deserialize(BP_RequestWrappers.blankToNull(inputData), ClientWrapper.class);
             this.firstName = wrapper.firstName;
             this.lastName = wrapper.lastName;
             this.maidenName = wrapper.maidenName;
@@ -1043,14 +1098,24 @@ public with sharing class BP_RequestWrappers {
         public String nino;
         public List<CompaniesWrapper> employers;
         public List<CompaniesWrapper> addresses;
+        // The Ids of the loaded rows removed with the bin button; sent ([] when none) by a form that knows its rows.
+        // Dropped: rows removed with the bin button whose Id the form never learnt (XpPortalRows, 23/11/2026)
+        public List<String> employersRemoved;
+        public List<String> addressesRemoved;
+        public List<CompaniesWrapper> employersDropped;
+        public List<CompaniesWrapper> addressesDropped;
 
         public TrackAWrapper(String inputData) {
-            TrackAWrapper wrapper = (TrackAWrapper) JSON.deserialize(inputData.replaceAll('""', 'null'), TrackAWrapper.class);
+            TrackAWrapper wrapper = (TrackAWrapper) JSON.deserialize(BP_RequestWrappers.blankToNull(inputData), TrackAWrapper.class);
             this.isGettingUKStatePensionNow = wrapper.isGettingUKStatePensionNow;
             this.hasNino = wrapper.hasNino;
             this.nino = wrapper.nino;
             this.employers = wrapper.employers;
             this.addresses = wrapper.addresses;
+            this.employersRemoved = wrapper.employersRemoved;
+            this.addressesRemoved = wrapper.addressesRemoved;
+            this.employersDropped = wrapper.employersDropped;
+            this.addressesDropped = wrapper.addressesDropped;
         }
 
         public TrackAWrapper() {
@@ -1084,6 +1149,12 @@ public with sharing class BP_RequestWrappers {
         public String husbandNino;
         public List<CompaniesWrapper> employers;
         public List<CompaniesWrapper> addresses;
+        // The Ids of the loaded rows removed with the bin button; sent ([] when none) by a form that knows its rows.
+        // Dropped: rows removed with the bin button whose Id the form never learnt (XpPortalRows, 23/11/2026)
+        public List<String> employersRemoved;
+        public List<String> addressesRemoved;
+        public List<CompaniesWrapper> employersDropped;
+        public List<CompaniesWrapper> addressesDropped;
         public String townsLived;
 
         public Boolean addressValidated;
@@ -1097,7 +1168,7 @@ public with sharing class BP_RequestWrappers {
         public Boolean addressUnknown;
 
         public TrackBWrapper(String inputData) {
-            TrackBWrapper wrapper = (TrackBWrapper) JSON.deserialize(inputData.replaceAll('""', 'null'), TrackBWrapper.class);
+            TrackBWrapper wrapper = (TrackBWrapper) JSON.deserialize(BP_RequestWrappers.blankToNull(inputData), TrackBWrapper.class);
             this.addressUnknown = wrapper.addressUnknown;
             this.husbandAlive = wrapper.husbandAlive;
             this.husbandFullName = wrapper.husbandFullName;
@@ -1119,6 +1190,10 @@ public with sharing class BP_RequestWrappers {
             this.husbandNino = wrapper.husbandNino;
             this.employers = wrapper.employers;
             this.addresses = wrapper.addresses;
+            this.employersRemoved = wrapper.employersRemoved;
+            this.addressesRemoved = wrapper.addressesRemoved;
+            this.employersDropped = wrapper.employersDropped;
+            this.addressesDropped = wrapper.addressesDropped;
             this.townsLived = wrapper.townsLived;
 
             this.addressValidated = wrapper.addressValidated;
@@ -1184,6 +1259,12 @@ public with sharing class BP_RequestWrappers {
         public Boolean wifeGettinStatePensionNow;
         public List<CompaniesWrapper> employers;
         public List<CompaniesWrapper> addresses;
+        // The Ids of the loaded rows removed with the bin button; sent ([] when none) by a form that knows its rows.
+        // Dropped: rows removed with the bin button whose Id the form never learnt (XpPortalRows, 23/11/2026)
+        public List<String> employersRemoved;
+        public List<String> addressesRemoved;
+        public List<CompaniesWrapper> employersDropped;
+        public List<CompaniesWrapper> addressesDropped;
 
         public Boolean addressValidated;
         public String verificationStatus;
@@ -1194,7 +1275,7 @@ public with sharing class BP_RequestWrappers {
         public String stateName;
 
         public TrackCWrapper (String inputData) {
-            TrackCWrapper wrapper = (TrackCWrapper) JSON.deserialize(inputData.replaceAll('""', 'null'), TrackCWrapper.class);
+            TrackCWrapper wrapper = (TrackCWrapper) JSON.deserialize(BP_RequestWrappers.blankToNull(inputData), TrackCWrapper.class);
             this.wifeDob = wrapper.wifeDob;
             this.gateResult = wrapper.gateResult;
             this.gatePassed = wrapper.gatePassed;
@@ -1212,6 +1293,10 @@ public with sharing class BP_RequestWrappers {
             this.wifeGettinStatePensionNow = wrapper.wifeGettinStatePensionNow;
             this.employers = wrapper.employers;
             this.addresses = wrapper.addresses;
+            this.employersRemoved = wrapper.employersRemoved;
+            this.addressesRemoved = wrapper.addressesRemoved;
+            this.employersDropped = wrapper.employersDropped;
+            this.addressesDropped = wrapper.addressesDropped;
 
             this.addressValidated = wrapper.addressValidated;
             //this.verificationDetails = wrapper.verificationDetails;
@@ -1268,7 +1353,7 @@ public with sharing class BP_RequestWrappers {
         public String accountantName;
         public List<UkPropertiesWrapper> UkProperties;
         public OtherWrapper (String inputData) {
-            OtherWrapper wrapper = (OtherWrapper) JSON.deserialize(inputData.replaceAll('""', 'null'), OtherWrapper.class);
+            OtherWrapper wrapper = (OtherWrapper) JSON.deserialize(BP_RequestWrappers.blankToNull(inputData), OtherWrapper.class);
             this.notes = wrapper.notes;
             this.isUKproperty = wrapper.isUKproperty;
             this.isAccountant = wrapper.isAccountant;
@@ -1322,7 +1407,7 @@ public with sharing class BP_RequestWrappers {
         public String postcode;
 
         public UkPropertiesWrapper(String inputData) {
-            UkPropertiesWrapper wrapper = (UkPropertiesWrapper) JSON.deserialize(inputData.replaceAll('""', 'null'), UkPropertiesWrapper.class);
+            UkPropertiesWrapper wrapper = (UkPropertiesWrapper) JSON.deserialize(BP_RequestWrappers.blankToNull(inputData), UkPropertiesWrapper.class);
             this.address1 = wrapper.address1;
             this.address2 = wrapper.address2;
             this.city = wrapper.city;
@@ -1340,7 +1425,7 @@ public with sharing class BP_RequestWrappers {
         public Boolean isYourPartnerCurrentlyGetPension;
         public String isYourPartnerCurrentlyGetPensionText;
         public BenefitsWrapper(String inputData) {
-            BenefitsWrapper wrapper = (BenefitsWrapper) JSON.deserialize(inputData.replaceAll('""', 'null'), BenefitsWrapper.class);
+            BenefitsWrapper wrapper = (BenefitsWrapper) JSON.deserialize(BP_RequestWrappers.blankToNull(inputData), BenefitsWrapper.class);
             this.isYourPartnerCurrentlyGetPension = wrapper.isYourPartnerCurrentlyGetPension;
             this.isYourPartnerCurrentlyGetPensionText = wrapper.isYourPartnerCurrentlyGetPensionText;
         }
@@ -1372,13 +1457,20 @@ public with sharing class BP_RequestWrappers {
             this.bic = currBasic.Bank_BIC__c;
             this.bankAccountNumber = currBasic.Bank_Account__c;
             this.iban = currBasic.Bank_IBAN__c;
-            this.customerAddress = '';
-            if (currBasic.Claimant_address1__c != null)                   this.customerAddress += currBasic.Claimant_address1__c;
-            if (currBasic.Claimant_address2__c != null)                   this.customerAddress += ', ' + currBasic.Claimant_address2__c;
-            if (currBasic.Claimant_City__c != null)                       this.customerAddress += ', ' + currBasic.Claimant_City__c;
-            if (currBasic.Current_Address_Abroad_State_Name__c != null)   this.customerAddress += ', ' + currBasic.Current_Address_Abroad_State_Name__c;
-            if (currBasic.Eircode__c != null)                             this.customerAddress += ', ' + currBasic.Eircode__c;
-            if (currBasic.Current_Address_Abroad_Country_Name__c != null) this.customerAddress += ', ' + currBasic.Current_Address_Abroad_Country_Name__c;
+            // QC call of 23/11/2026: a part already written is not written again ("Dublin, Dublin"), the rule the
+            // Client Summary, the Yellow page and the DWP letter already follow. It also drops the ", " a blank
+            // Address 1 used to leave at the start.
+            List<String> addressParts = new List<String>();
+            for (String part : new List<String>{ currBasic.Claimant_address1__c, currBasic.Claimant_address2__c, currBasic.Claimant_City__c,
+                    currBasic.Current_Address_Abroad_State_Name__c, currBasic.Eircode__c, currBasic.Current_Address_Abroad_Country_Name__c }) {
+                if (String.isBlank(part)) continue;
+                Boolean written = false;
+                for (String kept : addressParts) {
+                    if (kept.trim().toLowerCase() == part.trim().toLowerCase()) written = true;
+                }
+                if (!written) addressParts.add(part);
+            }
+            this.customerAddress = String.join(addressParts, ', ');
             String bsb = currBasic.Bank_Sort_Code__c != null ? currBasic.Bank_Sort_Code__c.replaceAll('[-\\s]', '') : '';     
             if (String.isNotBlank(bsb) && bsb.length() >= 6) {
                 this.bsb1 = bsb.substring(0, 3);

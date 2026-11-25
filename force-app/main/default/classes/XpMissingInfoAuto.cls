@@ -45,7 +45,7 @@ public without sharing class XpMissingInfoAuto implements Schedulable {
 
     // Missing_Info__c is rewritten in the statuses where the panel rewrites it (BP_MissingInfo.EDITABLE_STATUSES,
     // private there). Not in "Form completed": the pack exists by then.
-    public static final Set<String> FIELD_STATUSES = new Set<String>{ 'Form In Progress', 'Validation Call', 'Pending Client' };
+    public static final Set<String> FIELD_STATUSES = new Set<String>{ 'Form In Progress', 'Validation Call', 'Pending Client', 'Fix' };
     // Claims saved in the last 3 hours are looked at: a claim becomes quiet 30 minutes after its last save, so each
     // one gets about ten runs before it leaves the window.
     public static final Integer FIELD_LOOK_BACK_HOURS = 3;

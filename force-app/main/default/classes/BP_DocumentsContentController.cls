@@ -94,7 +94,9 @@ public with sharing class BP_DocumentsContentController {
                 docTitle = 'DD Mandate';
                 latestInfo.order = 11;
                 latestInfo.typeGroup = 'DocuSign';
-                latestInfo.redoGroup = '';
+                // Redo a Form > DD Mandate (24/11/2026) lists the mandate it rebuilds: the copy signed in DocuSign
+                // ("completed") is never rebuilt, so it stays out of that tab
+                latestInfo.redoGroup = link.ContentDocument.Title.containsIgnoreCase('completed') ? '' : 'DD';
             }
            
             latestInfo.title = docTitle;

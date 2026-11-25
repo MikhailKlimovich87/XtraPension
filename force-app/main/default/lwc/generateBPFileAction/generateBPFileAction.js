@@ -6,6 +6,7 @@ import getApplication from '@salesforce/apex/BP_GeneratePdfFileController.getApp
 import generatePdf from '@salesforce/apex/BP_ClientSummaryPdfService.generatePdf';
 import generatePinkAndYellow from '@salesforce/apex/BP_ClientSummaryPdfService.generatePinkAndYellow';
 import generateDWP from '@salesforce/apex/BP_ClientSummaryPdfService.generateDWP';
+import regenerateMandate from '@salesforce/apex/BP_DirectDebitManadatePdfService.regenerate';
 import getContentDocuments from '@salesforce/apex/BP_DocumentsContentController.getContentDocuments';
 import generateZipArchiveAfterCreatedClaim from '@salesforce/apex/BP_PortalUtils.generateZipArchiveAfterCreatedClaim';
 import generateZipArchiveFullFormClaim from '@salesforce/apex/BP_PortalUtils.generateZipArchiveFullFormClaim';
@@ -36,6 +37,8 @@ export default class GenerateBPFileAction  extends NavigationMixin(LightningElem
         { label: 'Full Forms', value: 'FullForm' },
         { label: 'WET Signature', value: 'WET' },
         { label: 'Client Summary', value: 'Summary' },
+        // 24/11/2026: the DD mandate alone (DocuSign only, nothing goes to the printing house)
+        { label: 'DD Mandate', value: 'DD' },
         { label: 'DWP', value: 'DWP' },
         { label: 'Pink, Yellow, Notes', value: 'Color' },
         { label:  'Collect Stage 1 (wet-signature pack) to SFTP', value: 'ColectBig' },
@@ -78,6 +81,8 @@ export default class GenerateBPFileAction  extends NavigationMixin(LightningElem
             this.generateClientSummary();
         } else if(this.activeTab === 'WET') {
             this.generateApplicationSignature();
+        } else if(this.activeTab === 'DD') {
+            this.generateMandate();
         } else if(this.activeTab === 'DWP') {
             this.generateDWP();
         } else if(this.activeTab === 'Color') {
@@ -157,6 +162,34 @@ export default class GenerateBPFileAction  extends NavigationMixin(LightningElem
                         title: 'Error',
                         message: error.body?.message || error.message,
                         variant: 'error'
+                    })
+                );
+            })
+            .finally(() => {
+                this.isLoading = false;
+            });
+    }
+    // The Apex says what happened: rebuilt, queued (an agent's goes through XtraPension Admin) or why not
+    generateMandate() {
+            regenerateMandate({ basicId: this.recordId })
+            .then(result => {
+                this.handleDocuments();
+                this.dispatchEvent(
+                    new ShowToastEvent({
+                        title: result?.variant === 'warning' ? 'Check this' : 'DD Mandate',
+                        message: result?.message || 'DD Mandate rebuilt',
+                        variant: result?.variant || 'success',
+                        mode: result?.variant === 'warning' ? 'sticky' : 'dismissible'
+                    })
+                );
+            })
+            .catch(error => {
+                this.dispatchEvent(
+                    new ShowToastEvent({
+                        title: 'DD Mandate not rebuilt',
+                        message: error.body?.message || error.message,
+                        variant: 'error',
+                        mode: 'sticky'
                     })
                 );
             })

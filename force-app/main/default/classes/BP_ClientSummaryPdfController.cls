@@ -4,14 +4,69 @@ public with sharing class BP_ClientSummaryPdfController {
     public List<String> addressLines { get; private set; }
     public String ninoString {get; private set; }
     // Client summary "UK NINO?" (12/11/2026): "Forgot" (had one, number not known) is a Yes, like BR1 Q5a and the
-    // IPC1394; only "Never Had" or no answer is a No. The number row then says "Not known".
+    // IPC1394; only "Never Had" is a No. The number row then says "Not known".
+    // 24/11/2026 (owner): the answer is XpClaimNino.answerToPrint, the rule the IPCBR1 and the IPC1394 read.
     public Boolean claimantHadNino { get; private set; }
     public String claimantNinoText { get; private set; }
     public Boolean partnerHadNino { get; private set; }
     public String partnerNinoText { get; private set; }
+    // "UK NINO?" never answered (no answer, the old tick box off, no real number on file): none of the three boxes
+    // is ticked. "No" was ticked, for the claimant and for the husband / wife.
+    public Boolean claimantNinoNotAnswered { get; private set; }
+    public Boolean partnerNinoNotAnswered { get; private set; }
     // Section 3 "Other Names in Full" without the surname or the first name twice when the middle-name box holds the
     // whole name ("Desmond Victor Waters", C05502), the same rule as BR1 Q22 (12/11/2026)
     public String partnerOtherNames { get; private set; }
+    // QC call of 23/11/2026. "Same as Claimant? Yes": the rows under it show the claimant's address as it is now. They
+    // showed the copy the form made in the Partner_* fields on the day it was ticked, which a later change of the
+    // claimant's address does not reach (the Summary printed the old address under a new one).
+    public String partnerCountry { get; private set; }
+    public String partnerPostcode { get; private set; }
+    public String partnerAddress1 { get; private set; }
+    public String partnerAddress2 { get; private set; }
+    public String partnerCity { get; private set; }
+    public String partnerState { get; private set; }
+    // "Maiden Name" of a husband reads oddly: "Previous / Maiden Name" for a Mr
+    public String partnerFormerNameLabel { get; private set; }
+    // "UK Company Worked In" is printed only when there is a company to show
+    public Boolean hasUkCompanies { get; private set; }
+
+    // ---- Audit of 22-23/11/2026: the summary "for approval" against what the forms send (D7, D8, F7, F8) ----
+    // One row of UK history, an employer or an address, of the claimant or of the husband / wife
+    public class UkRow {
+        public String name { get; private set; }
+        // Address 1, Address 2, town, postcode, country: the summary stopped at Address 2
+        public String address { get; private set; }
+        public Date fromDate { get; private set; }
+        public Date toDate { get; private set; }
+        UkRow(Claimant_Company__c row) {
+            this.name = row.Name;
+            List<String> parts = new List<String>();
+            for (String part : new List<String>{ row.Address1__c, row.Address2__c, row.City__c, row.Postcode__c, row.Country__c }) {
+                if (String.isNotBlank(part)) parts.add(part.trim());
+            }
+            this.address = String.join(parts, ', ');
+            this.fromDate = row.From_Date__c;
+            this.toDate = row.To_Date__c;
+        }
+    }
+    // In date order (the earliest first, a row without a "from" date last): they came in no order
+    public List<UkRow> ukEmployers { get; private set; }
+    public List<UkRow> ukAddresses { get; private set; }
+    public List<UkRow> partnerUkEmployers { get; private set; }
+    public List<UkRow> partnerUkAddresses { get; private set; }
+    // "Address not known" of the husband / wife: the IPCBR1 prints NOT KNOWN in Q26, the summary printed an address
+    public Boolean partnerAddressUnknown { get; private set; }
+    // An Australian or Canadian bank has no IBAN (the IPC1394 sends the BSB, or the institution and transit numbers,
+    // and the account number): the IBAN left on the claim from an earlier bank is not printed
+    public Boolean showIban { get; private set; }
+    // The bank's country code in capitals ('' when there is none): the IBAN row and the label of the sort code row
+    // ("Institution No. + Transit No." for Canada) read this one value, so "ca" and "CA" print the same
+    public String bankCountry { get; private set; }
+    // "Ever Paid Married Woman's Stamp?" (owner's decision of 23/11/2026): the forms ask it twice (step 2,
+    // Claimant_Ever_Paid_Married_Woman_s_Stam__c, and step 6, Ever_Pay_Reduced_UK_nino__c). Yes when EITHER answer is
+    // Yes, the same rule as IPCBR1 Q48, so the two documents agree. The summary read step 2 alone, the IPCBR1 step 6.
+    public Boolean paidMarriedWomansStamp { get; private set; }
 
     public BP_ClientSummaryPdfController() {
 
@@ -26,7 +81,16 @@ public with sharing class BP_ClientSummaryPdfController {
 
         client = getApplication(recordId)[0];
         ninoString = '';
-        if(String.isNotBlank(client.Has_Nino__c) &&  client.Has_Nino__c != 'Yes') {
+        // Audit of 22/11/2026 (D4 / D5). "On file" is a real number: the text of the field is a NINO once spaces, dots
+        // and dashes are taken out (XpClaimNino); "NA", "none" or "not known" typed there is not one.
+        // Owner's decisions of 23-24/11/2026: the number is the fact. Whenever the field holds a real NINO the DWP
+        // letter prints it, clean ("AB123456C"), whatever the answer: "Yes" printed it as typed ("ab 12 34 56 c"),
+        // "Never Had" printed "None" over it. A text that is not a NINO prints as before: the words for "Forgot" /
+        // "Never Had", else the field as it is, else "N/A".
+        String claimantNinoOnFile = XpClaimNino.asNino(client.Claimant_nino__c);
+        if (claimantNinoOnFile != null) {
+            ninoString = claimantNinoOnFile;
+        } else if(String.isNotBlank(client.Has_Nino__c) &&  client.Has_Nino__c != 'Yes') {
             // DWP letter "Nat Ins No" (12/11/2026): words for the DWP, not the picklist values
             ninoString = ninoWord(client.Has_Nino__c);
         } else {
@@ -35,11 +99,47 @@ public with sharing class BP_ClientSummaryPdfController {
                 ninoString = 'N/A';
             }
         }
-        claimantHadNino = client.Claimant_hasNino__c == true || client.Has_Nino__c == 'Forgot';
+        // "UK NINO?": XpClaimNino.answerToPrint. Yes for "Yes" (whatever the old tick box says), for a real number
+        // on file (with "Never Had" too) and for the old tick box alone; "Forgot" has its own box on the page (and
+        // counts as had one here, as before); "Never Had" with no real number is No; never answered ticks no box.
+        String claimantAnswer = XpClaimNino.answerToPrint(client.Has_Nino__c, client.Claimant_hasNino__c, client.Claimant_nino__c);
+        String partnerAnswer = XpClaimNino.answerToPrint(client.Partner_Has_Nino_values__c, client.Partner_Has_Nino__c, client.Partner_Nino__c);
+        claimantNinoNotAnswered = claimantAnswer == null;
+        partnerNinoNotAnswered = partnerAnswer == null;
+        claimantHadNino = claimantAnswer == 'Yes' || claimantAnswer == 'Forgot';
         claimantNinoText = client.Has_Nino__c == 'Forgot' && String.isBlank(client.Claimant_nino__c) ? 'Not known' : client.Claimant_nino__c;
-        partnerHadNino = client.Partner_Has_Nino__c == true || client.Partner_Has_Nino_values__c == 'Forgot';
+        partnerHadNino = partnerAnswer == 'Yes' || partnerAnswer == 'Forgot';
         partnerNinoText = client.Partner_Has_Nino_values__c == 'Forgot' && String.isBlank(client.Partner_Nino__c) ? 'Not known' : client.Partner_Nino__c;
         partnerOtherNames = otherNamesInFull(client.Partner_First_Name__c, client.Partner_Other_Name__c, client.Partner_Surname__c);
+        Boolean sameAddress = client.Partner_same_as_claimant__c == true;
+        partnerCountry = sameAddress ? client.Current_Address_Abroad_Country_Name__c : client.Partner_Country__c;
+        partnerPostcode = sameAddress ? client.Eircode__c : client.Partner_Postcode__c;
+        partnerAddress1 = sameAddress ? client.Claimant_address1__c : client.Partner_Address1__c;
+        partnerAddress2 = sameAddress ? client.Claimant_address2__c : client.Partner_Address2__c;
+        partnerCity = sameAddress ? client.Claimant_City__c : client.Partner_City__c;
+        partnerState = sameAddress ? client.Current_Address_Abroad_State_Name__c : client.Partner_State_Name__c;
+        partnerFormerNameLabel = client.Partner_Title__c == 'Mr' ? 'Previous / Maiden Name' : 'Maiden Name';
+        hasUkCompanies = client.Claimant_Companies__r != null && !client.Claimant_Companies__r.isEmpty();
+        ukEmployers = new List<UkRow>();
+        ukAddresses = new List<UkRow>();
+        partnerUkEmployers = new List<UkRow>();
+        partnerUkAddresses = new List<UkRow>();
+        for (Claimant_Company__c row : [
+            SELECT Name, Address1__c, Address2__c, City__c, Postcode__c, Country__c, From_Date__c, To_Date__c, Is_Partner__c, Is_Addresses__c
+            FROM Claimant_Company__c
+            WHERE Basic__c = :client.Id
+            ORDER BY From_Date__c ASC NULLS LAST, CreatedDate ASC, Id ASC
+        ]) {
+            if (row.Is_Partner__c) {
+                (row.Is_Addresses__c ? partnerUkAddresses : partnerUkEmployers).add(new UkRow(row));
+            } else {
+                (row.Is_Addresses__c ? ukAddresses : ukEmployers).add(new UkRow(row));
+            }
+        }
+        partnerAddressUnknown = client.Partner_Address_Unknown__c == true;
+        bankCountry = client.Bank_Country_Code__c == null ? '' : client.Bank_Country_Code__c.trim().toUpperCase();
+        paidMarriedWomansStamp = client.Claimant_Ever_Paid_Married_Woman_s_Stam__c == true || client.Ever_Pay_Reduced_UK_nino__c == true;
+        showIban = bankCountry != 'AU' && bankCountry != 'CA';
               
         List<String> allAddress = new List<String>();
         addPart(allAddress, client.Claimant_address1__c);
@@ -138,6 +238,8 @@ public with sharing class BP_ClientSummaryPdfController {
                 // Remarried and the marriage notes (12/11/2026, docs/claims-call-1111b/CONTRACT.md)
                 Previous_Marriage_Ended__c, Date_Of_Remarriage__c, Current_Spouse_First_Name__c, Current_Spouse_Last_Name__c,
                 Current_Spouse_DOB__c, Marriage_Notes__c, Partner_Has_Nino_values__c,
+                // audit of 22-23/11/2026 (D7, F7)
+                Current_Spouse_Nino__c, Partner_Address_Unknown__c,
                 Claimant_nationality__c,
                 Claimant_date_Of_Marriage__c,
                 Claimant_date_Of_Bereavement__c,
@@ -165,6 +267,7 @@ public with sharing class BP_ClientSummaryPdfController {
                 Claimant_self_Employed_UK__c,
                 Ever_Self_Employed_UK_after_1978__c,
                 Claimant_Ever_Paid_Married_Woman_s_Stam__c,
+                Ever_Pay_Reduced_UK_nino__c,
                 Claimant_Minded_Kids__c,
 
                 Partner_Title__c,

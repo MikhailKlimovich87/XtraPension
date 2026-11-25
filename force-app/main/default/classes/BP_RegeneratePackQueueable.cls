@@ -5,7 +5,8 @@
  *   2. wet-signature BR1 + IPC1394 (only if they already exist)
  *   3. Direct Debit mandate
  *   4. Stage 1 ZIP (only if it exists and has not been sent to the printing house yet)
- * The signed Summary / ddMandate copies are never touched (see the "completed" exclusion in the services).
+ * The signed Summary / ddMandate copies are never touched: the Client Summary is the PDF titled exactly "Client Summary"
+ * (BP_ClientSummaryPdfService.clientSummaries), and the mandate service leaves out titles with "completed".
  *
  * forStage1 (18/11/2026, XpStage1Pack): a detail the Stage 1 pack prints changed. Step 2 also builds the Pink and Yellow
  * pages, the DWP authority and the payment notes again, and step 4 replaces a ZIP already sent while the printing house has not taken it.
@@ -100,10 +101,12 @@ public class BP_RegeneratePackQueueable implements Queueable, Database.AllowsCal
         if (stage1Changed) {
             // The Pink page and the payment notes print nothing of the claim, but every file of the pack is named
             // after the client: with two names in the ZIP its files no longer sort D1 to D6
-            if (hasDocument('%Pink%')) {
+            // Audit of 22/11/2026 (D2): '%Pink%' / '%Yellow%' were true for any document of a client called Spinks or
+            // Yellowlees. The page is the document BP_ClientSummaryPdfService itself writes to.
+            if (!BP_ClientSummaryPdfService.documentsEnding(claimId, BP_ClientSummaryPdfService.PINK_END).isEmpty()) {
                 BP_ClientSummaryPdfService.generatePink(claimId);
             }
-            if (hasDocument('%Yellow%')) {
+            if (!BP_ClientSummaryPdfService.documentsEnding(claimId, BP_ClientSummaryPdfService.YELLOW_END).isEmpty()) {
                 BP_ClientSummaryPdfService.generateYellow(claimId);
             }
             if (hasDocument('%DWP_Authority%')) {

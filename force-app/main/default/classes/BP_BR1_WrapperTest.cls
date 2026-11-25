@@ -171,7 +171,8 @@ public class BP_BR1_WrapperTest {
             new BP_BR1_Wrapper.ApplicationDataWrapper(b);
         Test.stopTest();
 
-        System.assertEquals('Brown, Johnny', w.q7);
+        // 23/11/2026: the whole former name, first and middle names in front of the maiden surname
+        System.assertEquals('John Q Brown, Johnny', w.q7);
     }
 
     @IsTest
@@ -234,6 +235,10 @@ public class BP_BR1_WrapperTest {
         Basic__c b = getBasic();
         b.Has_Nino__c = 'Never Had';
         b.Claimant_hasNino__c = false;
+        // 23/11/2026 (owner): "Never Had" with a real number in the field is printed as "Yes" with that number
+        // (salesforce/claims-br1-own-rows). This method keeps testing "Never Had ticks No": so with no number (the
+        // setup leaves AB123456C in the field).
+        b.Claimant_nino__c = null;
         update b;
         b = getBasic();
 
@@ -262,8 +267,11 @@ public class BP_BR1_WrapperTest {
         System.assertEquals(null, w.q5a_no);
     }
 
+    // Was "testNinoHasNinoFalseSetsNo" (no answer + the old tick box off ticked "No"). 23-24/11/2026 (owner): nobody
+    // said "No", so no box is ticked, with the number in the field (it is then a Yes) and without it (not answered;
+    // Missing Info asks). salesforce/claims-br1-own-rows; the whole rule is in XpClaimNinoAnswerTest.
     @IsTest
-    static void testNinoHasNinoFalseSetsNo() {
+    static void testNinoNoAnswerTicksNeitherBox() {
         Basic__c b = getBasic();
         b.Has_Nino__c = null;
         b.Claimant_hasNino__c = false;
@@ -275,7 +283,8 @@ public class BP_BR1_WrapperTest {
             new BP_BR1_Wrapper.ApplicationDataWrapper(b);
         Test.stopTest();
 
-        System.assertEquals(true, w.q5a_no);
+        System.assertEquals(null, w.q5a_no);
+        System.assertEquals(null, w.q5a_yes);
     }
 
 
@@ -375,7 +384,9 @@ public class BP_BR1_WrapperTest {
         Test.stopTest();
 
         System.assertEquals(true, w.q20_divorced);
-        System.assertEquals(true, w.q32_yes);
+        // 23/11/2026: "No" - certified copies are sent, not the originals
+        System.assertEquals(true, w.q32_no);
+        System.assertNotEquals(true, w.q32_yes);
     }
 
     @IsTest
@@ -391,7 +402,8 @@ public class BP_BR1_WrapperTest {
         Test.stopTest();
 
         System.assertEquals(true, w.q20_widowed);
-        System.assertEquals(true, w.q33_yes);
+        System.assertEquals(true, w.q33_no);
+        System.assertNotEquals(true, w.q33_yes);
     }
 
     @IsTest
@@ -450,8 +462,9 @@ public class BP_BR1_WrapperTest {
             new BP_BR1_Wrapper.ApplicationDataWrapper(b);
         Test.stopTest();
 
-        System.assertEquals(true,  w.q46_yes);
-        System.assertEquals(false, w.q46_no);
+        // 23/11/2026: the box beside "No" is the one ticked, with the start date (it used to tick "Yes")
+        System.assertEquals(false, w.q46_yes);
+        System.assertEquals(true,  w.q46_no);
         System.assertEquals('01/01/2025', w.q46a);
     }
 
@@ -750,10 +763,12 @@ public class BP_BR1_WrapperTest {
             new BP_BR1_Wrapper.ApplicationDataWrapper(b);
         Test.stopTest();
 
-        System.assertEquals('3 Partner Rd', w.q50a);
-        System.assertEquals('Flat 1',       w.q50b);
-        System.assert(w.q50c.contains('Cork'));
-        System.assert(w.q50c.contains('Ireland'));
+        // 23/11/2026 (owner): Q50 is the claimant's own employers; the husband's or wife's go to Other information,
+        // under their own heading, with the employer's name (salesforce/claims-br1-own-rows)
+        System.assertEquals(null, w.q50a);
+        System.assertEquals(null, w.q50b);
+        System.assertEquals(null, w.q50c);
+        System.assert(w.q64.contains('UK employers: \n\nPartner Co, 3 Partner Rd, Flat 1, Cork, T12, Ireland, from 01/01/2010 to 01/01/2015'), w.q64);
     }
 
     @IsTest

@@ -8,7 +8,7 @@ const STORAGE_KEY = 'claimsPriorityQueue.filters';
 const HINTS = {
     problem: 'The big envelope or the Stage 2 pack is stuck',
     reply: 'The client wrote or rang and nobody answered yet',
-    next: 'Our own next step: check the forms, QC, DocuSign, Send to Validation, Stage 2',
+    next: 'Our own next step: check the forms, QC, a claim QC sent back (Fix), DocuSign, Send to Validation, Stage 2',
     call: 'Book the validation call, do it, then Send to Validation',
     chase: 'Pending Client: ask the client for what Missing Info lists',
     esign: 'DocuSign sent and not signed: follow up with the client',

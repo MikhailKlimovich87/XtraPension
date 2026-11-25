@@ -103,7 +103,8 @@ global with sharing class PK_PortalService {
 				result = PK_PortalApplicationHelper.checkExistingApplication(new PK_RequestWrappers.ExistApplicationDataWrapper(requestBody));
 			}
 			when '/api/v3/application/save-pk-application' {
-				Map<String, Object> wrapper = (Map<String, Object>) JSON.deserializeUntyped(requestBody.replaceAll('""', 'null'));
+				// replace, not replaceAll: this request carries a file (see PK_RequestWrappers.UploadDocumentDataWrapper)
+				Map<String, Object> wrapper = (Map<String, Object>) JSON.deserializeUntyped(requestBody.replace('""', 'null'));
 				result = PK_PortalApplicationHelper.updatePkApplication(new PK_RequestWrappers.PensionKeeperApplicationDataWrapper(JSON.serializePretty(wrapper.get('application'))));
 				if (result.get('status') == 'success') {
 					result = PK_PortalApplicationHelper.savePkUploadedFile(new PK_RequestWrappers.UploadDocumentDataWrapper(JSON.serializePretty(wrapper.get('document'))));

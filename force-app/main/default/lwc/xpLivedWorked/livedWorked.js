@@ -248,7 +248,12 @@ export function buildView(data) {
 
     view.header = header(c, { track, words, nino, widow, onSpouse, saved, today });
 
-    const q15 = ownAddr.length + spAddr.length;
+    // What the IPCBR1 prints (BP_BR1_Wrapper, 24/11/2026): Q15 is the client's own UK addresses; with none of their
+    // own and "lived in the UK" Yes, the spouse's addresses print there; the spouse's addresses and employers are
+    // always in Other information under their own heading; Q50 is never the spouse's; Single prints no spouse row.
+    const isSingle = c.Claimant_marital_Status__c === 'Single';
+    const spouseInQ15 = !isSingle && !ownAddr.length && spAddr.length > 0 && c.Claimant_ever_Lived_UK__c === true;
+    const q15 = ownAddr.length;
     const q55 = ownCountries.length + spCountries.length;
     const livedNever = c.Claimant_ever_Lived_UK__c === false && saved;
     const workedNo = c.Claimant_Ever_Worked_UK__c === false && saved;
@@ -263,7 +268,7 @@ export function buildView(data) {
 
     const blocks = [];
     if (onSpouse) {
-        blocks.push(spouseGroup(c, { words, spouseNino, widow, spAddr, spEmp, spCountries, q15, q55, ctx }));
+        blocks.push(spouseGroup(c, { words, spouseNino, widow, spAddr, spEmp, spCountries, spouseInQ15, isSingle, q55, ctx }));
         // Endereços e empregadores do próprio cliente: em geral nenhum (o pedido é pelo registro do cônjuge).
         const group = { key: 'own', heading: 'Your UK addresses and employers', actions: [], lines: [], sections: [], empty: null };
         if (ownAddr.length || ownEmp.length) {
@@ -306,7 +311,7 @@ export function buildView(data) {
 
     // Track A com linhas do cônjuge: o bloco dele só aparece quando existe algo.
     if (!onSpouse && (spAddr.length || spEmp.length || spCountries.length)) {
-        blocks.push(spouseGroup(c, { words, spouseNino, widow: false, spAddr, spEmp, spCountries, q15, q55, ctx }));
+        blocks.push(spouseGroup(c, { words, spouseNino, widow: false, spAddr, spEmp, spCountries, spouseInQ15, isSingle, q55, ctx }));
     }
 
     view.blocks = blocks;
@@ -392,9 +397,13 @@ function spouseGroup(c, o) {
         return group;
     }
     const none = empty('None listed.');
+    // Where the IPCBR1 prints them (see buildView): never Q50; Q15 only as the fallback, two on the form and the rest
+    // in "Q15 - Additional Info".
+    const addrWhere = o.isSingle ? 'not printed (Single)' : o.spouseInQ15 ? 'printed in Q15 and in Other information' : 'printed in Other information';
+    const empWhere = o.isSingle ? 'not printed (Single)' : 'printed in Other information';
     group.sections.push(
-        section('spAddr', `${w.His} UK addresses · printed in Q15`, o.spAddr.map((r) => addressRow(r, 'spouseAddress', o.ctx)), overflowChip(o.q15), 'spouseAddress', o.ctx, none),
-        section('spEmp', `${w.His} UK employers · printed in Q50`, o.spEmp.map((r) => employerRow(r, 'spouseEmployer', o.ctx)), overflowChip(o.spEmp.length), 'spouseEmployer', o.ctx, none)
+        section('spAddr', `${w.His} UK addresses · ${addrWhere}`, o.spAddr.map((r) => addressRow(r, 'spouseAddress', o.ctx)), o.spouseInQ15 ? overflowChip(o.spAddr.length) : '', 'spouseAddress', o.ctx, none),
+        section('spEmp', `${w.His} UK employers · ${empWhere}`, o.spEmp.map((r) => employerRow(r, 'spouseEmployer', o.ctx)), '', 'spouseEmployer', o.ctx, none)
     );
     if (o.spCountries.length) {
         group.sections.push(section('spCountries', `${w.His} countries · printed in Q55–63`, o.spCountries.map((r) => countryRow(r, 'spouseCountry', o.ctx)), overflowChip(o.q55), null, o.ctx));

@@ -44,7 +44,7 @@ public without sharing class XpStage1Pack {
 
     // The Short Form is in and the claim has not gone out for signature
     private static final Set<String> LIVE_STATUSES = new Set<String>{
-        'Form In Progress', 'Validation Call', 'Form completed', 'Pending Client', 'Agent Check', 'QC Approved'
+        'Form In Progress', 'Validation Call', 'Form completed', 'Pending Client', 'Fix', 'Agent Check', 'QC Approved'
     };
 
     // Name, address, date of birth and NINO: a pack printed with the old ones is wrong for the client (these raise the

@@ -104,30 +104,75 @@ public with sharing class BP_IPC1394_Wrapper {
             return compact.split('-');
         }
 
+        // The two rules below are the ones of BP_BR1_Wrapper (IPCBR1 Q7 and Q6), so both forms print the same.
+        @TestVisible
+        private String fullFormerName(String first, String middle, String former) {
+            String f = first == null ? '' : first.normalizeSpace();
+            String m = middle == null ? '' : middle.normalizeSpace();
+            String n = former == null ? '' : former.normalizeSpace();
+            // "N/A", "None", "-", "Same": no former name was given
+            String letters = n.toLowerCase().replaceAll('[^\\p{L}]', '');
+            if (new Set<String>{ '', 'na', 'none', 'nil', 'same', 'notapplicable' }.contains(letters)) return '';
+            // several names typed in one box ("Croash, Smith"), or no first name to add: as typed
+            if (String.isBlank(f) || n.contains(',')) return n;
+            Set<String> has = new Set<String>(n.toLowerCase().split('[^\\p{L}]+'));
+            List<String> firstWords = f.split('[^\\p{L}]+');
+            // typed in full already (it has the first name in it)
+            if (!firstWords.isEmpty() && has.contains(firstWords[0].toLowerCase())) return n;
+            // in front of it: the first and middle names it does not already carry ("Ellen Croash" -> "Megan Ellen Croash")
+            List<String> lead = new List<String>();
+            for (String word : (f + ' ' + m).split(' ')) {
+                if (String.isNotBlank(word) && !has.contains(word.toLowerCase().replaceAll('[^\\p{L}]', ''))) lead.add(word);
+            }
+            return (String.join(lead, ' ') + ' ' + n).normalizeSpace();
+        }
+
+        @TestVisible
+        private String countyForPrint(String state, String country) {
+            if (String.isBlank(state) || country == null || country.trim().toLowerCase() != 'ireland') return state;
+            String t = state.trim();
+            String low = t.toLowerCase();
+            if (low.startsWith('co.') || low.startsWith('co ') || low.startsWith('county ')) return t;
+            return 'Co. ' + t;
+        }
+
         public ApplicationDataWrapper(Basic__c app) {
             this.Q1 = app.Claimant_title__c;
             this.Q2 = app.First_Name__c;
             this.Q3 = app.Claimant_Middle_Name__c;
             this.Q4 = app.Last_Name__c;
-            this.Q5_NINO = combValue(app.Claimant_nino__c, 9);
+            // Audit of 22/11/2026: "AB-12-34-56-C", or a number with a non-breaking space, was left out (longer than
+            // the 9 boxes). A text that is a NINO without its spaces, dots and dashes (XpClaimNino, the rule the
+            // IPCBR1 uses) is printed that way; anything else goes through combValue as before.
+            String claimantNino = XpClaimNino.asNino(app.Claimant_nino__c);
+            this.Q5_NINO = claimantNino != null ? claimantNino : combValue(app.Claimant_nino__c, 9);
 
             if(String.isNotBlank(app.Bank_Country_Code__c)) {
-                this.bankCountryCode = app.Bank_Country_Code__c;
+                // Audit of 22/11/2026 (B7): the PDF service picks the Australian / Canadian form by this code as
+                // written. "au" got the general form, with the BSB boxes this class fills left off the page.
+                this.bankCountryCode = app.Bank_Country_Code__c.trim().toUpperCase();
             }
 
-            if(String.isNotBlank(app.Has_Nino__c) && app.Has_Nino__c == 'Never Had') {
+            // "Ever had a NINO?": one rule for every document, XpClaimNino.answerToPrint (owner's decisions of
+            // 23-24/11/2026; audit B2 / E9 / F10). "Yes" needs no box beside the number: the question is "if you do not know your
+            // NI number, have you ever had one?". Changed by it: "Yes" with the old tick box off, and a real number
+            // in the field with "Never Had" or with no answer, ticked "No"; they print as Yes. Never answered (no
+            // answer, the old tick box off, no real number) also ticked "No", which told the DWP the claimant never
+            // had a number when nobody had said so: neither box now. The old tick box is read from the populated
+            // fields, so a caller whose query leaves it out still works.
+            String ninoAnswer = XpClaimNino.answerToPrint(app.Has_Nino__c, app.getPopulatedFieldsAsMap().get('Claimant_hasNino__c') == true, app.Claimant_nino__c);
+            if (ninoAnswer == 'Never Had') {
                 this.Q5_check_No = true;
-            }
-            else if(String.isNotBlank(app.Has_Nino__c) && app.Has_Nino__c == 'Forgot') {
+            } else if (ninoAnswer == 'Forgot') {
                 this.Q5_check_Yes = true;
-            }
-            else if(!app.Claimant_hasNino__c) {
-                this.Q5_check_No = true;
             }
 
             this.Q6 = app.Claimant_maiden_Name__c;
             String q6Name = '';
-            q6Name = String.isBlank(app.Claimant_maiden_Name__c) ?  q6Name : q6Name + app.Claimant_maiden_Name__c + ', ';
+            // QC call of 23/11/2026: the whole former name ("Megan Ellen Croash"), the same rule as IPCBR1 Q7
+            String formerName = fullFormerName(app.First_Name__c, app.Claimant_Middle_Name__c, app.Claimant_maiden_Name__c);
+            if (String.isNotBlank(app.Last_Name__c) && formerName.equalsIgnoreCase(fullFormerName(app.First_Name__c, app.Claimant_Middle_Name__c, app.Last_Name__c))) formerName = '';
+            q6Name = String.isBlank(formerName) ?  q6Name : q6Name + formerName + ', ';
             q6Name = String.isBlank(app.Claimant_other_names__c) ? q6Name : q6Name + app.Claimant_other_names__c + ', ';
 
             this.Q6 = q6Name.removeEnd(', ');
@@ -147,7 +192,8 @@ public with sharing class BP_IPC1394_Wrapper {
                 addressLine = addressLine + ', ' + app.Claimant_City__c;
             }
             if(String.isNotBlank(app.Current_Address_Abroad_State_Name__c)) {
-                addressLine = addressLine + ', ' + app.Current_Address_Abroad_State_Name__c;
+                // Ireland: "Co. Dublin", so the address reads "Dublin, Co. Dublin" (QC call of 23/11/2026)
+                addressLine = addressLine + ', ' + countyForPrint(app.Current_Address_Abroad_State_Name__c, app.Current_Address_Abroad_Country_Name__c);
             }
             if(String.isNotBlank(app.Eircode__c)) {
                 addressLine = addressLine + ', ' + app.Eircode__c;

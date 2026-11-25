@@ -505,14 +505,58 @@ public with sharing class BP_PortalUtils {
         }
         // Employers: the rows the long form saved before go when it sends its list again (the same name is replaced
         // in createNewClaimantRelation); the Short Form's and the Claim page's rows stay.
-        if (claimant?.everWorkedUK == true && !employerRows(claimId, claimant?.ukCompanies).isEmpty()) {
+        // A form that knows its rows (XpPortalRows, 23/11/2026) has each of them saved by Id in
+        // createNewClaimantRelation: nothing is deleted here for it.
+        if (!XpPortalRows.knowsRows(claimant?.ukCompaniesRemoved)
+                && claimant?.everWorkedUK == true && !employerRows(claimId, claimant?.ukCompanies).isEmpty()) {
             delete [SELECT Id FROM Claimant_Company__c WHERE Basic__c = :claimId AND isFullForm__c = true AND Is_Partner__c = false
                     AND Is_Addresses__c = false];
         }
-        if (!partnerEmployerRows(claimId, wrapper.application.partner?.ukCompanies).isEmpty()) {
+        if (!XpPortalRows.knowsRows(wrapper.application.partner?.ukCompaniesRemoved)
+                && !partnerEmployerRows(claimId, wrapper.application.partner?.ukCompanies).isEmpty()) {
             delete [SELECT Id FROM Claimant_Company__c WHERE Basic__c = :claimId AND isFullForm__c = true AND Is_Partner__c = true
                     AND Is_Addresses__c = false];
         }
+    }
+
+    /**
+     * The rows of one list as the form sent them, for XpPortalRows: each with the Id it was loaded with, the form's
+     * own key, whether it was touched and what it was before. The fields are the ones the list always saved
+     * (employerRows for the long form, shortRows for the Short Form); a row those would not save (no name; an address
+     * without country or start date) goes without them.
+     */
+    @TestVisible
+    private static List<XpPortalRows.Sent> sentRows(Id claimId, List<BP_RequestWrappers.CompaniesWrapper> items, Boolean shortForm, Boolean isAddress, Boolean partner) {
+        List<XpPortalRows.Sent> sent = new List<XpPortalRows.Sent>();
+        if (items == null) {
+            return sent;
+        }
+        for (BP_RequestWrappers.CompaniesWrapper item : items) {
+            if (item == null) {
+                continue;
+            }
+            List<Claimant_Company__c> was = new List<Claimant_Company__c>();
+            if (item.was != null) {
+                for (BP_RequestWrappers.CompaniesWrapper before : item.was) {
+                    Claimant_Company__c built = sentRow(claimId, before, shortForm, isAddress, partner);
+                    if (built != null) {
+                        was.add(built);
+                    }
+                }
+            }
+            sent.add(new XpPortalRows.Sent(sentRow(claimId, item, shortForm, isAddress, partner), item.recordId, item.clientKey, item.changed, was));
+        }
+        return sent;
+    }
+
+    private static Claimant_Company__c sentRow(Id claimId, BP_RequestWrappers.CompaniesWrapper item, Boolean shortForm, Boolean isAddress, Boolean partner) {
+        if (item == null) {
+            return null;
+        }
+        List<BP_RequestWrappers.CompaniesWrapper> one = new List<BP_RequestWrappers.CompaniesWrapper>{ item };
+        List<Claimant_Company__c> built = shortForm ? shortRows(claimId, one, isAddress, partner)
+            : (partner ? partnerEmployerRows(claimId, one) : employerRows(claimId, one));
+        return built.isEmpty() ? null : built[0];
     }
 
     /**
@@ -549,8 +593,15 @@ public with sharing class BP_PortalUtils {
         BP_RequestWrappers.ClaimantWrapper claimant = wrapper?.application?.claimant;
         List<Claimant_UK_Property__c> uKPropertyList = propertyRows(claimId, wrapper?.application?.otherInformation?.UkProperties);
         List<Claimant_Child__c> childrenList = childRows(claimId, claimant?.children);
-        List<Claimant_Company__c> companiesList = claimant?.everWorkedUK == true ? employerRows(claimId, claimant?.ukCompanies) : new List<Claimant_Company__c>();
+        // A form that knows its rows (XpPortalRows, 23/11/2026): each row is saved by its Id, a rename is a rename and
+        // the bin button deletes. A form that does not is saved as before, by name.
+        Boolean knowsRows = XpPortalRows.knowsRows(claimant?.ukCompaniesRemoved);
+        List<Claimant_Company__c> companiesList = claimant?.everWorkedUK == true && !knowsRows ? employerRows(claimId, claimant?.ukCompanies) : new List<Claimant_Company__c>();
         List<Claimant_Country_lived__c> countryList = countryRows(claimId, claimant?.countriesLived);
+        if (knowsRows && claimant.everWorkedUK == true) {
+            XpPortalRows.save(claimId, false, false, false, sentRows(claimId, claimant.ukCompanies, false, false, false), claimant.ukCompaniesRemoved,
+                sentRows(claimId, claimant.ukCompaniesDropped, false, false, false));
+        }
 
         // The form now loads every claimant employer (Short Form, Claim page, long form): one it sends back replaces the
         // row of the same name, so nothing is doubled; the others (and a form that sends none) are left alone.
@@ -560,7 +611,13 @@ public with sharing class BP_PortalUtils {
                     AND Name IN :sentNames];
         }
         // The spouse's employers (long form block, 11/11/2026): same rule, on the spouse's rows
-        List<Claimant_Company__c> partnerEmployers = partnerEmployerRows(claimId, wrapper?.application?.partner?.ukCompanies);
+        BP_RequestWrappers.PartnerWrapper partner = wrapper?.application?.partner;
+        Boolean partnerKnowsRows = XpPortalRows.knowsRows(partner?.ukCompaniesRemoved);
+        if (partnerKnowsRows) {
+            XpPortalRows.save(claimId, false, true, false, sentRows(claimId, partner.ukCompanies, false, false, true), partner.ukCompaniesRemoved,
+                sentRows(claimId, partner.ukCompaniesDropped, false, false, true));
+        }
+        List<Claimant_Company__c> partnerEmployers = partnerKnowsRows ? new List<Claimant_Company__c>() : partnerEmployerRows(claimId, partner?.ukCompanies);
         if(!partnerEmployers.isEmpty()) {
             Set<String> sentPartnerNames = employerNames(partnerEmployers);
             delete [SELECT Id FROM Claimant_Company__c WHERE Basic__c = :claimId AND Is_Addresses__c = false AND Is_Partner__c = true
@@ -618,7 +675,13 @@ public with sharing class BP_PortalUtils {
                 // Minded Kids = No and no child sent: the form's own children go (18/11/2026)
                 deleteFormChildrenWhenNotMinded(claimId, claimant);
             }
-            List<Claimant_Company__c> employers = claimant.everWorkedUK == true ? employerRows(claimId, claimant.ukCompanies) : new List<Claimant_Company__c>();
+            // A form that knows its rows: by Id (XpPortalRows, 23/11/2026); otherwise as before
+            Boolean knowsRows = XpPortalRows.knowsRows(claimant.ukCompaniesRemoved);
+            if (knowsRows && claimant.everWorkedUK == true) {
+                XpPortalRows.save(claimId, false, false, false, sentRows(claimId, claimant.ukCompanies, false, false, false), claimant.ukCompaniesRemoved,
+                    sentRows(claimId, claimant.ukCompaniesDropped, false, false, false));
+            }
+            List<Claimant_Company__c> employers = claimant.everWorkedUK == true && !knowsRows ? employerRows(claimId, claimant.ukCompanies) : new List<Claimant_Company__c>();
             if (!employers.isEmpty()) {
                 Set<String> sentNames = employerNames(employers);
                 delete [SELECT Id FROM Claimant_Company__c WHERE Basic__c = :claimId AND Is_Addresses__c = false AND Is_Partner__c = false
@@ -628,23 +691,96 @@ public with sharing class BP_PortalUtils {
         }
         BP_RequestWrappers.PartnerWrapper partner = wrapper.application.partner;
         if (partner != null && (!partial || wrapper.sentSections.contains('partner'))) {
-            List<Claimant_Company__c> partnerEmployers = partnerEmployerRows(claimId, partner.ukCompanies);
-            if (!partnerEmployers.isEmpty()) {
-                Set<String> sentNames = employerNames(partnerEmployers);
-                delete [SELECT Id FROM Claimant_Company__c WHERE Basic__c = :claimId AND Is_Addresses__c = false AND Is_Partner__c = true
-                        AND (isFullForm__c = true OR Name IN :sentNames)];
-                insert partnerEmployers;
-            }
+            savePartnerEmployers(claimId, partner);
         }
         if (!partial || wrapper.sentSections.contains('otherInformation')) {
-            List<Claimant_UK_Property__c> properties = propertyRows(claimId, wrapper.application.otherInformation?.UkProperties);
-            if (!properties.isEmpty()) {
-                Set<String> addresses = new Set<String>();
-                for (Claimant_UK_Property__c row : properties) addresses.add(row.Address__c);
-                delete [SELECT Id FROM Claimant_UK_Property__c WHERE Claim__c = :claimId AND (Saved_By_Form__c = true OR Address__c IN :addresses)];
-                insert properties;
-            }
+            saveUkProperties(claimId, wrapper.application.otherInformation);
         }
+    }
+
+    /**
+     * The spouse's UK employers, autosave rule: a list sent replaces the rows the long form saved before and the rows
+     * sent back with the same name; a list sent empty changes nothing. Also the long form's Next on step 3 (Partner
+     * details), where the list is typed: before 23/11/2026 that Next did not save it and the list waited for SEND.
+     */
+    public static void savePartnerEmployers(Id claimId, BP_RequestWrappers.PartnerWrapper partner) {
+        if (claimId == null || partner == null) {
+            return;
+        }
+        // A form that knows its rows: by Id (XpPortalRows, 23/11/2026); otherwise as before
+        if (XpPortalRows.knowsRows(partner.ukCompaniesRemoved)) {
+            XpPortalRows.save(claimId, false, true, false, sentRows(claimId, partner.ukCompanies, false, false, true), partner.ukCompaniesRemoved,
+                sentRows(claimId, partner.ukCompaniesDropped, false, false, true));
+            return;
+        }
+        List<Claimant_Company__c> partnerEmployers = partnerEmployerRows(claimId, partner.ukCompanies);
+        if (!partnerEmployers.isEmpty()) {
+            Set<String> sentNames = employerNames(partnerEmployers);
+            delete [SELECT Id FROM Claimant_Company__c WHERE Basic__c = :claimId AND Is_Addresses__c = false AND Is_Partner__c = true
+                    AND (isFullForm__c = true OR Name IN :sentNames)];
+            insert partnerEmployers;
+        }
+    }
+
+    /**
+     * The UK properties, autosave rule: a list sent replaces the rows the form saved before (Saved_By_Form__c) and the
+     * rows sent back with the same address; a row added on the Claim page is never deleted. Also the long form's Next on
+     * step 7 (Benefits): the portal's PR #43 moved the question there and that Next did not save it (23/11/2026, C05612
+     * kept a postcode caught mid-typing until SEND). Answered No: see deleteFormPropertiesWhenNo.
+     */
+    public static void saveUkProperties(Id claimId, BP_RequestWrappers.OtherWrapper other) {
+        if (claimId == null || other == null) {
+            return;
+        }
+        List<Claimant_UK_Property__c> properties = propertyRows(claimId, other.UkProperties);
+        if (!properties.isEmpty()) {
+            Set<String> addresses = new Set<String>();
+            for (Claimant_UK_Property__c row : properties) addresses.add(row.Address__c);
+            delete [SELECT Id FROM Claimant_UK_Property__c WHERE Claim__c = :claimId AND (Saved_By_Form__c = true OR Address__c IN :addresses)];
+            insert properties;
+        } else {
+            deleteFormPropertiesWhenNo(claimId, other);
+        }
+    }
+
+    /**
+     * "Do you own / rent any UK property?" answered No with no address sent (23/11/2026): the addresses the form saved
+     * before go. The form empties its list on a No, but "a list sent empty keeps what Salesforce has" left them on the
+     * claim, and the Claim page lists every row whatever the answer. Same rule as Minded Kids = No (18/11/2026): only the
+     * form's own rows (Saved_By_Form__c), so an address added on the Claim page stays; no answer sent (null) changes nothing.
+     */
+    @TestVisible
+    private static void deleteFormPropertiesWhenNo(Id claimId, BP_RequestWrappers.OtherWrapper other) {
+        if (claimId == null || other == null || other.isUKproperty != false) {
+            return;
+        }
+        if (!propertyRows(claimId, other.UkProperties).isEmpty()) {
+            return;
+        }
+        delete [SELECT Id FROM Claimant_UK_Property__c WHERE Claim__c = :claimId AND Saved_By_Form__c = true];
+    }
+
+    /**
+     * The questions the long form asks on step 7 (Benefits) since the portal's PR #43 (23/11/2026): UK property,
+     * accountant, self-assessed, Age Pension. Same values as the autosave writes. Only what the page shows: the notes
+     * and the accountant's state are not on it and stay as the claim has them.
+     */
+    public static void putTaxQuestions(Basic__c target, BP_RequestWrappers.OtherWrapper o) {
+        if (target == null || o == null) {
+            return;
+        }
+        target.Do_you_own_rent_any_UK_property__c = o.isUKproperty != null ? o.isUKproperty : false;
+        target.Do_you_have_an_accountant__c = o.isAccountant != null ? o.isAccountant : false;
+        target.Accountant_Name__c = o.accountantName;
+        target.Accountant_Phone__c = o.accountantPhone;
+        target.Accountant_Country_Code__c = o.accountantCountry;
+        target.Accountant_Country_Name__c = countryName(o.accountantCountry);
+        target.Accountant_PostCode__c = o.accountantPostCode;
+        target.Accountant_Address__c = o.accountantAddress1;
+        target.Accountant_Address_2__c = o.accountantAddress2;
+        target.Accountant_City__c = o.accountantCity;
+        target.Are_you_self_assessed_for_tax__c = o.isSelfAssesedTax != null ? o.isSelfAssesedTax : false;
+        target.Age_Pension_now_or_next_year__c = o.isAgePension != null ? o.isAgePension : false;
     }
 
     // A country is kept once it is chosen: the social security number may come later (Missing Info asks for it).
@@ -829,10 +965,15 @@ public with sharing class BP_PortalUtils {
     // address not known. A field is written only when the form sent its key (wrapper.claimantKeys / partnerKeys), so the
     // older form build never blanks what the Short Form or the Claim page set; "" sent clears it.
     public static void putCall1111b(Basic__c target, BP_RequestWrappers.ApplicationDetailsDataWrapper wrapper) {
+        putCall1111bClaimant(target, wrapper);
+        putCall1111bPartner(target, wrapper);
+    }
+
+    // The claimant half (long form step 2: NINO answer, previous marriage, current spouse, marriage notes). Also called
+    // by step 2's Next since 23/11/2026: before, those answers waited for SEND.
+    public static void putCall1111bClaimant(Basic__c target, BP_RequestWrappers.ApplicationDetailsDataWrapper wrapper) {
         BP_RequestWrappers.ClaimantWrapper c = wrapper?.application?.claimant;
-        BP_RequestWrappers.PartnerWrapper p = wrapper?.application?.partner;
         Set<String> ck = wrapper?.claimantKeys == null ? new Set<String>() : wrapper.claimantKeys;
-        Set<String> pk = wrapper?.partnerKeys == null ? new Set<String>() : wrapper.partnerKeys;
         if (c != null) {
             if (ck.contains('hasNinoValue')) {
                 String v = ninoPick(c.hasNinoValue);
@@ -848,6 +989,13 @@ public with sharing class BP_PortalUtils {
             if (ck.contains('currentSpouseNino')) target.Current_Spouse_Nino__c = String.isBlank(c.currentSpouseNino) ? null : c.currentSpouseNino.deleteWhitespace().toUpperCase();
             if (ck.contains('marriageNotes')) target.Marriage_Notes__c = c.marriageNotes;
         }
+    }
+
+    // The spouse half (long form step 3: the spouse's NINO answer, address not known). Also called by step 3's Next
+    // since 23/11/2026: before, those answers waited for SEND.
+    public static void putCall1111bPartner(Basic__c target, BP_RequestWrappers.ApplicationDetailsDataWrapper wrapper) {
+        BP_RequestWrappers.PartnerWrapper p = wrapper?.application?.partner;
+        Set<String> pk = wrapper?.partnerKeys == null ? new Set<String>() : wrapper.partnerKeys;
         if (p != null) {
             if (pk.contains('hasNinoValue')) {
                 String v = ninoPick(p.hasNinoValue);
@@ -888,18 +1036,47 @@ public with sharing class BP_PortalUtils {
         if (claimId == null || String.isBlank(track)) return;
         List<BP_RequestWrappers.CompaniesWrapper> employers;
         List<BP_RequestWrappers.CompaniesWrapper> addresses;
+        // The Short Form that knows its rows sends these (XpPortalRows, 23/11/2026)
+        List<String> employersRemoved;
+        List<String> addressesRemoved;
+        List<BP_RequestWrappers.CompaniesWrapper> employersDropped;
+        List<BP_RequestWrappers.CompaniesWrapper> addressesDropped;
         Boolean partner = track != 'A';
         if (track == 'A' && wrapper.application.trackA != null) {
             employers = wrapper.application.trackA.employers;
             addresses = wrapper.application.trackA.addresses;
+            employersRemoved = wrapper.application.trackA.employersRemoved;
+            addressesRemoved = wrapper.application.trackA.addressesRemoved;
+            employersDropped = wrapper.application.trackA.employersDropped;
+            addressesDropped = wrapper.application.trackA.addressesDropped;
         } else if (track == 'B' && wrapper.application.trackB != null) {
             employers = wrapper.application.trackB.employers;
             addresses = wrapper.application.trackB.addresses;
+            employersRemoved = wrapper.application.trackB.employersRemoved;
+            addressesRemoved = wrapper.application.trackB.addressesRemoved;
+            employersDropped = wrapper.application.trackB.employersDropped;
+            addressesDropped = wrapper.application.trackB.addressesDropped;
         } else if (track == 'C' && wrapper.application.trackC != null) {
             employers = wrapper.application.trackC.employers;
             addresses = wrapper.application.trackC.addresses;
+            employersRemoved = wrapper.application.trackC.employersRemoved;
+            addressesRemoved = wrapper.application.trackC.addressesRemoved;
+            employersDropped = wrapper.application.trackC.employersDropped;
+            addressesDropped = wrapper.application.trackC.addressesDropped;
         } else {
             return;
+        }
+        // By Id for a form that knows its rows: no row is deleted and created again, a row of the Claim page that the
+        // form loaded is not saved a second time as a Short Form row. Otherwise as before.
+        if (XpPortalRows.knowsRows(employersRemoved)) {
+            XpPortalRows.save(claimId, false, partner, true, sentRows(claimId, employers, true, false, partner), employersRemoved,
+                sentRows(claimId, employersDropped, true, false, partner));
+            employers = null;
+        }
+        if (XpPortalRows.knowsRows(addressesRemoved)) {
+            XpPortalRows.save(claimId, true, partner, true, sentRows(claimId, addresses, true, true, partner), addressesRemoved,
+                sentRows(claimId, addressesDropped, true, true, partner));
+            addresses = null;
         }
         List<Claimant_Company__c> employerList = shortRows(claimId, employers, false, partner);
         List<Claimant_Company__c> addressList = shortRows(claimId, addresses, true, partner);
@@ -1304,6 +1481,9 @@ public with sharing class BP_PortalUtils {
         }
         // Each list is replaced only when the form sends a real row (11/11/2026); see deleteListsBeingReplaced
         BP_PortalUtils.deleteListsBeingReplaced(wrapper);
+        // UK property answered No on the Summary: the addresses the form saved go (23/11/2026). Not in
+        // deleteListsBeingReplaced: step 2's Next calls it too, and the question is not on step 2.
+        deleteFormPropertiesWhenNo(wrapper?.applicationId, wrapper?.application?.otherInformation);
         System.debug( wrapper?.application?.claimant?.livedUKFrom);
         System.debug( wrapper?.application?.claimant?.livedUKTo);
         Basic__c updatedApp = new Basic__c(

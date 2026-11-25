@@ -5,7 +5,7 @@ public with sharing class ClaimCheckController {
     private static final Set<String> TEST_CLAIMS = new Set<String>{ 'C00000' };
     // Claims not yet sent to the DWP have nothing to check
     private static final Set<String> NOT_SENT_STATUSES = new Set<String>{
-        'Form In Progress', 'Validation Call', 'Form completed', 'Pending Client', 'Agent Check', 'QC Approved',
+        'Form In Progress', 'Validation Call', 'Form completed', 'Pending Client', 'Fix', 'Agent Check', 'QC Approved',
         'Sent for eSignature', 'Deposit Refund'
     };
 

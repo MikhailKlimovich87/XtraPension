@@ -16,6 +16,10 @@
 
 <body style="font-family: Arial, Helvetica, sans-serif; font-size: 16px; color: #000000;">
 
+    <!-- Audit of 22/11/2026: a heading bar never sits alone at the foot of a page. Every bar carries
+         "page-break-after: avoid; page-break-inside: avoid" and every table "page-break-before: avoid", so the PDF
+         renderer takes a bar to the next page together with the first rows under it. A new block needs both. -->
+
     <!-- HEADER -->
     <table width="100%" cellspacing="0" cellpadding="4">
         <tr>
@@ -32,11 +36,11 @@
     <br/>
     <!-- SECTION 1 -->
     <div style="padding-top:10px;">
-        <div style="background-color:#0A8A7C; color: white; border:1px solid #999; padding:5px; font-weight:bold; font-size:18px;">
+        <div style="page-break-after: avoid; page-break-inside: avoid; background-color:#0A8A7C; color: white; border:1px solid #999; padding:5px; font-weight:bold; font-size:18px;">
             Section 1 — Friend / Family for Communication
         </div>
         <br/>
-        <table style="width:100%; border:1px solid #CCC; border-collapse:collapse;">
+        <table style="page-break-before: avoid; width:100%; border:1px solid #CCC; border-collapse:collapse;">
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">First Name</td><td style="padding:4px; border:1px solid #CCC;">{!client.Friend_First_Name__c}</td></tr>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Last Name</td><td style="padding:4px; border:1px solid #CCC;">{!client.Friend_Last_Name__c}</td></tr>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Tel</td><td style="padding:4px; border:1px solid #CCC;">{!client.Friend_Phone__c}</td></tr>
@@ -47,11 +51,11 @@
     <br/>
     <!-- SECTION 2 -->
     <div style="padding-top:10px;">
-        <div style="background-color:#0A8A7C; color: white; border:1px solid #999; padding:5px; font-weight:bold; font-size:18px;">
+        <div style="page-break-after: avoid; page-break-inside: avoid; background-color:#0A8A7C; color: white; border:1px solid #999; padding:5px; font-weight:bold; font-size:18px;">
             Section 2 — About the Claimant
         </div>
         <br/>
-        <table style="width:100%; border:1px solid #CCC; border-collapse:collapse;">
+        <table style="page-break-before: avoid; width:100%; border:1px solid #CCC; border-collapse:collapse;">
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Title</td><td style="padding:4px; border:1px solid #CCC;">{!client.Claimant_title__c}</td></tr>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">First Name</td><td style="padding:4px; border:1px solid #CCC;">{!client.First_Name__c}</td></tr>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Middle Name</td><td style="padding:4px; border:1px solid #CCC;">{!client.Claimant_Middle_Name__c}</td></tr>
@@ -98,25 +102,54 @@
                         <apex:param value="{!client.Current_Spouse_DOB__c}"/>
                 </apex:outputText>
             </td></tr>
+            <!-- audit of 22/11/2026 (D7): the IPCBR1 sends it in Q24 -->
+            <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Their National Insurance Number</td><td style="padding:4px; border:1px solid #CCC;">{!client.Current_Spouse_Nino__c}</td></tr>
             </apex:outputPanel>
             <apex:outputPanel layout="none" rendered="{!NOT(ISBLANK(client.Marriage_Notes__c))}">
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Notes on Marriages</td><td style="padding:4px; border:1px solid #CCC;"><apex:outputField value="{!client.Marriage_Notes__c}"/></td></tr>
             </apex:outputPanel>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">UK NINO?</td><td style="padding:4px; border:1px solid #CCC;">
-                <apex:outputPanel rendered="{!claimantHadNino}">
+                <!-- Yes / No / Forgot, as the long form asks it (QC call 23/11/2026) -->
+                <apex:outputPanel rendered="{!AND(claimantHadNino, NOT(client.Has_Nino__c == 'Forgot'))}">
                     <span style="font-family: Arial Unicode MS;display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;">&#10003;</span>
                     <span style="vertical-align:middle;">Yes</span>
                     &nbsp;&nbsp;&nbsp;
                     <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;vertical-align:middle;"></span>
                     <span style="vertical-align:middle;">No</span>
+                    &nbsp;&nbsp;&nbsp;
+                    <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;vertical-align:middle;"></span>
+                    <span style="vertical-align:middle;">Forgot</span>
                 </apex:outputPanel>
-                 
-                <apex:outputPanel rendered="{!!claimantHadNino}">
-                    <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;"></span>
+                <!-- never answered and no number on file: no box is ticked (owner, 23/11/2026) -->
+                <apex:outputPanel rendered="{!claimantNinoNotAnswered}">
+                    <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;vertical-align:middle;"></span>
+                    <span style="vertical-align:middle;">Yes</span>
+                    &nbsp;&nbsp;&nbsp;
+                    <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;vertical-align:middle;"></span>
+                    <span style="vertical-align:middle;">No</span>
+                    &nbsp;&nbsp;&nbsp;
+                    <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;vertical-align:middle;"></span>
+                    <span style="vertical-align:middle;">Forgot</span>
+                </apex:outputPanel>
+                <apex:outputPanel rendered="{!AND(NOT(claimantHadNino), NOT(client.Has_Nino__c == 'Forgot'), NOT(claimantNinoNotAnswered))}">
+                    <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;vertical-align:middle;"></span>
                     <span style="vertical-align:middle;">Yes</span>
                     &nbsp;&nbsp;&nbsp;
                     <span style="font-family: Arial Unicode MS;display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;">&#10003;</span>
                     <span style="vertical-align:middle;">No</span>
+                    &nbsp;&nbsp;&nbsp;
+                    <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;vertical-align:middle;"></span>
+                    <span style="vertical-align:middle;">Forgot</span>
+                </apex:outputPanel>
+                <apex:outputPanel rendered="{!client.Has_Nino__c == 'Forgot'}">
+                    <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;vertical-align:middle;"></span>
+                    <span style="vertical-align:middle;">Yes</span>
+                    &nbsp;&nbsp;&nbsp;
+                    <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;vertical-align:middle;"></span>
+                    <span style="vertical-align:middle;">No</span>
+                    &nbsp;&nbsp;&nbsp;
+                    <span style="font-family: Arial Unicode MS;display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;">&#10003;</span>
+                    <span style="vertical-align:middle;">Forgot</span>
                 </apex:outputPanel>
             </td></tr>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">National Insurance Number</td><td style="padding:4px; border:1px solid #CCC;">{!claimantNinoText}</td></tr>
@@ -125,9 +158,9 @@
     <br/>
     <!-- ADDRESS -->
     <div style="padding-top:10px;">
-        <div style="background:#D0EFEC; color: #000000; border:none; padding:5px; font-weight:bold;font-size:18px;">Address</div>
+        <div style="page-break-after: avoid; page-break-inside: avoid; background:#D0EFEC; color: #000000; border:none; padding:5px; font-weight:bold;font-size:18px;">Address</div>
         <br/>
-        <table style="width:100%; border:1px solid #CCC; border-collapse:collapse;border:1px solid #999;">
+        <table style="page-break-before: avoid; width:100%; border:1px solid #CCC; border-collapse:collapse;border:1px solid #999;">
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">Country</td><td style="padding:4px;border:1px solid #CCC;">{!client.Current_Address_Abroad_Country_Name__c}</td></tr>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">Postcode / Eircode</td><td style="padding:4px;border:1px solid #CCC;">{!client.Eircode__c}</td></tr>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">Address 1</td><td style="padding:4px;border:1px solid #CCC;">{!client.Claimant_address1__c}</td></tr>
@@ -139,11 +172,11 @@
     <br/>
     <!-- ================= UK RESIDENCY ================= -->
     <div style="padding-top:10px;">
-        <div style="background:#D0EFEC;;color: #000000;border:none;padding:5px;font-weight:bold;font-size:18px;">
+        <div style="page-break-after: avoid; page-break-inside: avoid; background:#D0EFEC;;color: #000000;border:none;padding:5px;font-weight:bold;font-size:18px;">
             UK Residency &amp; Employment
         </div>
         <br/>
-        <table style="width:100%;border:1px solid #CCC;border-collapse:collapse;margin-top:5px;border:1px solid #999;">
+        <table style="page-break-before: avoid; width:100%;border:1px solid #CCC;border-collapse:collapse;margin-top:5px;border:1px solid #999;">
             <tr><td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">Ever Live in UK?</td><td style="padding:4px;border:1px solid #CCC;">
                 <apex:outputPanel rendered="{!client.Claimant_ever_Lived_UK__c}">
                     <span style="font-family: Arial Unicode MS;display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;">&#10003;</span>
@@ -217,12 +250,12 @@
     <br/>
     <!-- ================= REPEATS ================= -->
 <div style="padding-top:10px;">
-    <div style="background:#D0EFEC;;color: #000000;border:none;padding:5px;font-weight:bold;font-size:18px;">
+    <div style="page-break-after: avoid; page-break-inside: avoid; background:#D0EFEC;;color: #000000;border:none;padding:5px;font-weight:bold;font-size:18px;">
         Other Country Lived In
     </div>
     <br/>
     <apex:repeat value="{!client.ClaimantCountrieslived__r}" var="country">
-        <table style="width:100%;border-collapse:collapse;">
+        <table style="page-break-before: avoid; width:100%;border-collapse:collapse;">
             <tr><td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">Country</td><td style="padding:4px;border:1px solid #CCC;">{!country.Name}</td></tr>
             <tr><td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">From</td><td style="padding:4px;border:1px solid #CCC;">
                  <apex:outputText value="{0,date,dd/MM/yyyy}">
@@ -240,37 +273,65 @@
     </apex:repeat>
 </div>
 
-    <!-- UK COMPANY WORKED IN -->
+    <!-- UK ADDRESSES (audit of 22/11/2026, D7): the IPCBR1 sends them in Q15 and the summary left them out -->
+    <apex:outputPanel layout="none" rendered="{!ukAddresses.size > 0}">
     <div style="padding-top:10px;">
-        <div style="background:#D0EFEC;;color: #000000;border:none;padding:5px;font-weight:bold;font-size:18px;">
-            UK Company Worked In
+        <div style="page-break-after: avoid; page-break-inside: avoid; background:#D0EFEC;;color: #000000;border:none;padding:5px;font-weight:bold;font-size:18px;">
+            UK Addresses Lived At
         </div>
         <br/>
-        <apex:repeat value="{!client.Claimant_Companies__r}" var="job">
-            <table style="width:100%;margin-top:8px;border-collapse:collapse;">
-                <tr><td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">Company Name</td><td style="padding:4px;border:1px solid #CCC;">{!job.Name}</td></tr>
-                <tr><td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">Address</td><td style="padding:4px;border:1px solid #CCC;">{!job.Address1__c} {!job.Address2__c}</td></tr>
+        <apex:repeat value="{!ukAddresses}" var="row">
+            <table style="page-break-before: avoid; width:100%;margin-top:8px;border-collapse:collapse;">
+                <tr><td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">Address</td><td style="padding:4px;border:1px solid #CCC;">{!row.address}</td></tr>
                 <tr><td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">From</td><td style="padding:4px;border:1px solid #CCC;">
                     <apex:outputText value="{0,date,dd/MM/yyyy}">
-                        <apex:param value="{!job.From_Date__c}"/>
+                        <apex:param value="{!row.fromDate}"/>
                     </apex:outputText>
                 </td></tr>
                 <tr><td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">To</td><td style="padding:4px;border:1px solid #CCC;">
                     <apex:outputText value="{0,date,dd/MM/yyyy}">
-                        <apex:param value="{!job.To_Date__c}"/>
+                        <apex:param value="{!row.toDate}"/>
                     </apex:outputText></td></tr>
             </table>
             <br/>
         </apex:repeat>
     </div>
+    </apex:outputPanel>
+
+    <!-- UK COMPANY WORKED IN (23/11/2026: only when there is a company to show). Audit of 22/11/2026 (D8): the whole
+         address (it stopped at Address 2: no town, postcode or country) and the rows in date order -->
+    <apex:outputPanel layout="none" rendered="{!hasUkCompanies}">
+    <div style="padding-top:10px;">
+        <div style="page-break-after: avoid; page-break-inside: avoid; background:#D0EFEC;;color: #000000;border:none;padding:5px;font-weight:bold;font-size:18px;">
+            UK Company Worked In
+        </div>
+        <br/>
+        <apex:repeat value="{!ukEmployers}" var="job">
+            <table style="page-break-before: avoid; width:100%;margin-top:8px;border-collapse:collapse;">
+                <tr><td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">Company Name</td><td style="padding:4px;border:1px solid #CCC;">{!job.name}</td></tr>
+                <tr><td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">Address</td><td style="padding:4px;border:1px solid #CCC;">{!job.address}</td></tr>
+                <tr><td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">From</td><td style="padding:4px;border:1px solid #CCC;">
+                    <apex:outputText value="{0,date,dd/MM/yyyy}">
+                        <apex:param value="{!job.fromDate}"/>
+                    </apex:outputText>
+                </td></tr>
+                <tr><td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">To</td><td style="padding:4px;border:1px solid #CCC;">
+                    <apex:outputText value="{0,date,dd/MM/yyyy}">
+                        <apex:param value="{!job.toDate}"/>
+                    </apex:outputText></td></tr>
+            </table>
+            <br/>
+        </apex:repeat>
+    </div>
+    </apex:outputPanel>
 
     <!-- HM FORCES (BR1 Q17), added 11/11/2026 -->
     <div style="padding-top:10px;">
-        <div style="background:#D0EFEC;;color: #000000;border:none;padding:5px;font-weight:bold;font-size:18px;">
+        <div style="page-break-after: avoid; page-break-inside: avoid; background:#D0EFEC;;color: #000000;border:none;padding:5px;font-weight:bold;font-size:18px;">
             HM Forces
         </div>
         <br/>
-        <table style="width:100%;border-collapse:collapse;">
+        <table style="page-break-before: avoid; width:100%;border-collapse:collapse;">
             <tr><td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">Ever been in HM Forces?</td><td style="padding:4px;border:1px solid #CCC;">
                 <apex:outputPanel rendered="{!client.Claimant_HM_Forces__c}">
                     <span style="font-family: Arial Unicode MS;display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;">&#10003;</span>
@@ -300,11 +361,11 @@
 
     <!-- ================= IF MARRIED / WIDOWED ================= -->
     <div style="padding-top:10px;">
-        <div style="background:#D0EFEC;;color: #000000;border:none;padding:5px;font-weight:bold;font-size:18px;">
+        <div style="page-break-after: avoid; page-break-inside: avoid; background:#D0EFEC;;color: #000000;border:none;padding:5px;font-weight:bold;font-size:18px;">
             If Married / Widowed
         </div>
         <br/>
-        <table style="width:100%;border-collapse:collapse;margin-top:5px;">
+        <table style="page-break-before: avoid; width:100%;border-collapse:collapse;margin-top:5px;">
 
             <tr>
                 <td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">
@@ -334,7 +395,7 @@
                     Ever Paid Married Woman's Stamp?
                 </td>
                 <td style="padding:4px;border:1px solid #CCC;">
-                    <apex:outputPanel rendered="{!client.Claimant_Ever_Paid_Married_Woman_s_Stam__c}">
+                    <apex:outputPanel rendered="{!paidMarriedWomansStamp}">
                         <span style="font-family: Arial Unicode MS;display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;">&#10003;</span>
                         <span style="vertical-align:middle;">Yes</span>
                         &nbsp;&nbsp;&nbsp;
@@ -342,7 +403,7 @@
                         <span style="vertical-align:middle;">No</span>
                     </apex:outputPanel>
                     
-                    <apex:outputPanel rendered="{!!client.Claimant_Ever_Paid_Married_Woman_s_Stam__c}">
+                    <apex:outputPanel rendered="{!NOT(paidMarriedWomansStamp)}">
                         <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;"></span>
                         <span style="vertical-align:middle;">Yes</span>
                         &nbsp;&nbsp;&nbsp;
@@ -382,12 +443,12 @@
     <br/>
     <apex:outputPanel rendered="{!client.Clamant_Children__r.size > 0}">
     <div style="padding-top:10px;">
-        <div style="background:#D0EFEC;color: #000000;border:none;padding:5px;font-weight:bold;font-size:18px;">
+        <div style="page-break-after: avoid; page-break-inside: avoid; background:#D0EFEC;color: #000000;border:none;padding:5px;font-weight:bold;font-size:18px;">
             Child Details
         </div>
         <br/>
             <apex:repeat value="{!client.Clamant_Children__r}" var="child">
-                <table style="width:100%;border-collapse:collapse;">
+                <table style="page-break-before: avoid; width:100%;border-collapse:collapse;">
                     <tr><td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">Child Name</td><td style="padding:4px;border:1px solid #CCC;">{!child.Name}</td></tr>
                     <tr><td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">Date of Birth</td><td style="padding:4px;border:1px solid #CCC;">
                         <apex:outputText value="{0,date,dd/MM/yyyy}">
@@ -412,18 +473,18 @@
     <!-- Single (12/11/2026 audit): what the record still holds about a spouse is not shown (sections 3 and 5) -->
     <apex:outputPanel layout="none" rendered="{!client.Claimant_marital_Status__c == 'Single'}">
     <div style="padding-top:10px;">
-        <div style="background:#0A8A7C; color: white; border:1px solid #999; padding:5px; font-weight:bold; font-size:18px;">Section 3 — About Your Husband, Wife or Civil Partner</div>
+        <div style="page-break-after: avoid; page-break-inside: avoid; background:#0A8A7C; color: white; border:1px solid #999; padding:5px; font-weight:bold; font-size:18px;">Section 3 — About Your Husband, Wife or Civil Partner</div>
         <p style="padding:4px;">Not applicable: single.</p>
     </div>
     </apex:outputPanel>
     <apex:outputPanel layout="none" rendered="{!client.Claimant_marital_Status__c != 'Single'}">
     <!-- SECTION 3 -->
     <div style="padding-top:10px;">
-        <div style="background:#0A8A7C; color: white; border:1px solid #999; padding:5px; font-weight:bold; font-size:18px;">
+        <div style="page-break-after: avoid; page-break-inside: avoid; background:#0A8A7C; color: white; border:1px solid #999; padding:5px; font-weight:bold; font-size:18px;">
             Section 3 — About Your Husband, Wife or Civil Partner{!IF(client.Claimant_marital_Status__c == 'Remarried', ' (first marriage)', '')}
         </div>
         <br/>
-        <table style="width:100%; border:1px solid #CCC; border-collapse:collapse;">
+        <table style="page-break-before: avoid; width:100%; border:1px solid #CCC; border-collapse:collapse;">
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">Title</td><td style="padding:4px;border:1px solid #CCC;">{!client.Partner_Title__c}</td></tr>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">Surname / Family Name</td><td style="padding:4px;border:1px solid #CCC;">{!client.Partner_Surname__c}</td></tr>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">Other Names in Full</td><td style="padding:4px;border:1px solid #CCC;">{!partnerOtherNames}</td></tr>
@@ -432,23 +493,50 @@
                     <apex:param value="{!client.Partner_DOB__c}"/>
                 </apex:outputText>
                     </td></tr>
-            <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">Maiden Name</td><td style="padding:4px;border:1px solid #CCC;">{!client.Partner_Maiden_Name__c}</td></tr>
+            <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">{!partnerFormerNameLabel}</td><td style="padding:4px;border:1px solid #CCC;">{!client.Partner_Maiden_Name__c}</td></tr>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">UK NINO?</td><td style="padding:4px;border:1px solid #CCC;">
-                <apex:outputPanel rendered="{!partnerHadNino}">
-                        <span style="font-family: Arial Unicode MS;display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;">&#10003;</span>
-                        <span style="vertical-align:middle;">Yes</span>
-                        &nbsp;&nbsp;&nbsp;
-                        <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;vertical-align:middle;"></span>
-                        <span style="vertical-align:middle;">No</span>
-                    </apex:outputPanel>
-                    
-                    <apex:outputPanel rendered="{!!partnerHadNino}">
-                        <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;"></span>
-                        <span style="vertical-align:middle;">Yes</span>
-                        &nbsp;&nbsp;&nbsp;
-                        <span style="font-family: Arial Unicode MS;display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;">&#10003;</span>
-                        <span style="vertical-align:middle;">No</span>
-                    </apex:outputPanel></td></tr>
+                <!-- Yes / No / Forgot, as the long form asks it (QC call 23/11/2026) -->
+                <apex:outputPanel rendered="{!AND(partnerHadNino, NOT(client.Partner_Has_Nino_values__c == 'Forgot'))}">
+                    <span style="font-family: Arial Unicode MS;display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;">&#10003;</span>
+                    <span style="vertical-align:middle;">Yes</span>
+                    &nbsp;&nbsp;&nbsp;
+                    <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;vertical-align:middle;"></span>
+                    <span style="vertical-align:middle;">No</span>
+                    &nbsp;&nbsp;&nbsp;
+                    <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;vertical-align:middle;"></span>
+                    <span style="vertical-align:middle;">Forgot</span>
+                </apex:outputPanel>
+                <!-- never answered and no number on file: no box is ticked (owner, 23/11/2026) -->
+                <apex:outputPanel rendered="{!partnerNinoNotAnswered}">
+                    <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;vertical-align:middle;"></span>
+                    <span style="vertical-align:middle;">Yes</span>
+                    &nbsp;&nbsp;&nbsp;
+                    <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;vertical-align:middle;"></span>
+                    <span style="vertical-align:middle;">No</span>
+                    &nbsp;&nbsp;&nbsp;
+                    <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;vertical-align:middle;"></span>
+                    <span style="vertical-align:middle;">Forgot</span>
+                </apex:outputPanel>
+                <apex:outputPanel rendered="{!AND(NOT(partnerHadNino), NOT(client.Partner_Has_Nino_values__c == 'Forgot'), NOT(partnerNinoNotAnswered))}">
+                    <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;vertical-align:middle;"></span>
+                    <span style="vertical-align:middle;">Yes</span>
+                    &nbsp;&nbsp;&nbsp;
+                    <span style="font-family: Arial Unicode MS;display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;">&#10003;</span>
+                    <span style="vertical-align:middle;">No</span>
+                    &nbsp;&nbsp;&nbsp;
+                    <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;vertical-align:middle;"></span>
+                    <span style="vertical-align:middle;">Forgot</span>
+                </apex:outputPanel>
+                <apex:outputPanel rendered="{!client.Partner_Has_Nino_values__c == 'Forgot'}">
+                    <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;vertical-align:middle;"></span>
+                    <span style="vertical-align:middle;">Yes</span>
+                    &nbsp;&nbsp;&nbsp;
+                    <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;vertical-align:middle;"></span>
+                    <span style="vertical-align:middle;">No</span>
+                    &nbsp;&nbsp;&nbsp;
+                    <span style="font-family: Arial Unicode MS;display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;">&#10003;</span>
+                    <span style="vertical-align:middle;">Forgot</span>
+                </apex:outputPanel></td></tr>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">National Insurance Number</td><td style="padding:4px;border:1px solid #CCC;">{!partnerNinoText}</td></tr>
         </table>
     </div>
@@ -456,11 +544,25 @@
 
     <!-- ================= PARTNER'S ADDRESS ================= -->
 <div style="padding-top:10px;">
-    <div style="background:#D0EFEC;; color: #000000;border:none;padding:5px;font-weight:bold;">
+    <div style="page-break-after: avoid; page-break-inside: avoid; background:#D0EFEC;; color: #000000;border:none;padding:5px;font-weight:bold;">
         Partner's Address
     </div>
     <br/>
-    <table style="width:100%;border:1px solid #CCC;border-collapse:collapse;margin-top:5px;border:1px solid #999;">
+    <!-- audit of 22/11/2026 (F7): "address not known" was ticked. The IPCBR1 prints NOT KNOWN in Q26 -->
+    <apex:outputPanel layout="none" rendered="{!partnerAddressUnknown}">
+    <table style="page-break-before: avoid; width:100%;border:1px solid #CCC;border-collapse:collapse;margin-top:5px;border:1px solid #999;">
+        <tr>
+            <td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">
+                Address
+            </td>
+            <td style="padding:4px;border:1px solid #CCC;">
+                Not known
+            </td>
+        </tr>
+    </table>
+    </apex:outputPanel>
+    <apex:outputPanel layout="none" rendered="{!NOT(partnerAddressUnknown)}">
+    <table style="page-break-before: avoid; width:100%;border:1px solid #CCC;border-collapse:collapse;margin-top:5px;border:1px solid #999;">
 
         <tr>
             <td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">
@@ -490,7 +592,7 @@
                 Country
             </td>
             <td style="padding:4px;border:1px solid #CCC;">
-                {!client.Partner_Country__c}
+                {!partnerCountry}
             </td>
         </tr>
 
@@ -499,7 +601,7 @@
                 Postcode / Eircode
             </td>
             <td style="padding:4px;border:1px solid #CCC;">
-                {!client.Partner_Postcode__c}
+                {!partnerPostcode}
             </td>
         </tr>
 
@@ -508,7 +610,7 @@
                 Address 1
             </td>
             <td style="padding:4px;border:1px solid #CCC;font">
-                {!client.Partner_Address1__c}
+                {!partnerAddress1}
             </td>
         </tr>
 
@@ -517,7 +619,7 @@
                 Address 2
             </td>
             <td style="padding:4px;border:1px solid #CCC;">
-                {!client.Partner_Address2__c}
+                {!partnerAddress2}
             </td>
         </tr>
 
@@ -526,7 +628,7 @@
                 City
             </td>
             <td style="padding:4px;border:1px solid #CCC;">
-                {!client.Partner_City__c}
+                {!partnerCity}
             </td>
         </tr>
         <tr>
@@ -534,19 +636,69 @@
                 State / Province 
             </td>
             <td style="padding:4px;border:1px solid #CCC;">
-                {!client.Partner_State_Name__c}
+                {!partnerState}
             </td>
         </tr>
 
     </table>
+    </apex:outputPanel>
     </div>
+    <!-- audit of 22/11/2026 (D7): the husband / wife's UK addresses and employers, which the IPCBR1 sends -->
+    <apex:outputPanel layout="none" rendered="{!partnerUkAddresses.size > 0}">
+    <div style="padding-top:10px;">
+        <div style="page-break-after: avoid; page-break-inside: avoid; background:#D0EFEC;;color: #000000;border:none;padding:5px;font-weight:bold;font-size:18px;">
+            Partner's UK Addresses
+        </div>
+        <br/>
+        <apex:repeat value="{!partnerUkAddresses}" var="row">
+            <table style="page-break-before: avoid; width:100%;margin-top:8px;border-collapse:collapse;">
+                <tr><td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">Address</td><td style="padding:4px;border:1px solid #CCC;">{!row.address}</td></tr>
+                <tr><td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">From</td><td style="padding:4px;border:1px solid #CCC;">
+                    <apex:outputText value="{0,date,dd/MM/yyyy}">
+                        <apex:param value="{!row.fromDate}"/>
+                    </apex:outputText>
+                </td></tr>
+                <tr><td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">To</td><td style="padding:4px;border:1px solid #CCC;">
+                    <apex:outputText value="{0,date,dd/MM/yyyy}">
+                        <apex:param value="{!row.toDate}"/>
+                    </apex:outputText></td></tr>
+            </table>
+            <br/>
+        </apex:repeat>
+    </div>
+    </apex:outputPanel>
+    <!-- the husband / wife's UK employers -->
+    <apex:outputPanel layout="none" rendered="{!partnerUkEmployers.size > 0}">
+    <div style="padding-top:10px;">
+        <div style="page-break-after: avoid; page-break-inside: avoid; background:#D0EFEC;;color: #000000;border:none;padding:5px;font-weight:bold;font-size:18px;">
+            Partner's UK Company Worked In
+        </div>
+        <br/>
+        <apex:repeat value="{!partnerUkEmployers}" var="row">
+            <table style="page-break-before: avoid; width:100%;margin-top:8px;border-collapse:collapse;">
+                <tr><td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">Company Name</td><td style="padding:4px;border:1px solid #CCC;">{!row.name}</td></tr>
+                <tr><td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">Address</td><td style="padding:4px;border:1px solid #CCC;">{!row.address}</td></tr>
+                <tr><td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">From</td><td style="padding:4px;border:1px solid #CCC;">
+                    <apex:outputText value="{0,date,dd/MM/yyyy}">
+                        <apex:param value="{!row.fromDate}"/>
+                    </apex:outputText>
+                </td></tr>
+                <tr><td style="width:35%;font-weight:bold;background:#F0F0F0;padding:4px;border:1px solid #CCC;">To</td><td style="padding:4px;border:1px solid #CCC;">
+                    <apex:outputText value="{0,date,dd/MM/yyyy}">
+                        <apex:param value="{!row.toDate}"/>
+                    </apex:outputText></td></tr>
+            </table>
+            <br/>
+        </apex:repeat>
+    </div>
+    </apex:outputPanel>
     </apex:outputPanel>
     <br/>
     <!-- SECTION 4 -->
     <div style="padding-top:10px;">
-        <div style="background:#0A8A7C; color: white; border:1px solid #999; padding:5px; font-weight:bold; font-size:18px;">Section 4 — Have You Ever Claimed?</div>
+        <div style="page-break-after: avoid; page-break-inside: avoid; background:#0A8A7C; color: white; border:1px solid #999; padding:5px; font-weight:bold; font-size:18px;">Section 4 — Have You Ever Claimed?</div>
         <br/>
-        <table style="width:100%; border:1px solid #CCC; border-collapse:collapse;border:1px solid #999;">
+        <table style="page-break-before: avoid; width:100%; border:1px solid #CCC; border-collapse:collapse;border:1px solid #999;">
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">State Pension</td><td style="padding:4px;border:1px solid #CCC;">
                     <apex:outputPanel rendered="{!client.Claimant_State_Pension__c}"> 
                         <span style="font-family: Arial Unicode MS;display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;">&#10003;</span>
@@ -617,9 +769,9 @@
     <apex:outputPanel layout="none" rendered="{!client.Claimant_marital_Status__c != 'Single'}">
     <!-- SECTION 5 -->
     <div style="padding-top:10px;">
-        <div style="background:#0A8A7C; color: white; border:1px solid #999; padding:5px; font-weight:bold; font-size:18px;">Section 5 — Has Partner Ever Claimed?</div>
+        <div style="page-break-after: avoid; page-break-inside: avoid; background:#0A8A7C; color: white; border:1px solid #999; padding:5px; font-weight:bold; font-size:18px;">Section 5 — Has Partner Ever Claimed?</div>
         <br/>
-        <table style="width:100%; border:1px solid #CCC; border-collapse:collapse;border:1px solid #999;">
+        <table style="page-break-before: avoid; width:100%; border:1px solid #CCC; border-collapse:collapse;border:1px solid #999;">
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">State Pension</td><td style="padding:4px;border:1px solid #CCC;">
                     <apex:outputPanel rendered="{!client.Partner_State_Pension__c}"> 
                         <span style="font-family: Arial Unicode MS;display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;">&#10003;</span>
@@ -690,9 +842,9 @@
     </apex:outputPanel>
     <!-- SECTION 6 -->
     <div style="padding-top:10px;">
-        <div style="background:#0A8A7C; color: white; border:1px solid #999; padding:5px; font-weight:bold; font-size:18px;">Section 6 — Claiming Pension</div>
+        <div style="page-break-after: avoid; page-break-inside: avoid; background:#0A8A7C; color: white; border:1px solid #999; padding:5px; font-weight:bold; font-size:18px;">Section 6 — Claiming Pension</div>
         <br/>
-        <table style="width:100%; border:1px solid #CCC; border-collapse:collapse;border:1px solid #999;">
+        <table style="page-break-before: avoid; width:100%; border:1px solid #CCC; border-collapse:collapse;border:1px solid #999;">
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">Are You Claiming Pension from Today?</td><td style="padding:4px;border:1px solid #CCC;">
                 <apex:outputPanel rendered="{!client.Pension_Claiming_from_Today__c}"> 
                         <span style="font-family: Arial Unicode MS;display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;">&#10003;</span>
@@ -764,16 +916,31 @@
         </table>
     </div>
     <br/>
+    <!-- 24/11/2026 (C00000): the signature lines stayed at the foot of a page and the name, "Signature" and "Date"
+         went to the next one; with a slightly longer note the signature sat alone on an empty last page.
+         The signature never splits (its own block below), and it takes with it what comes before:
+           - Section 7 + Other Information + signature go to the next page together when they do not fit;
+           - with a longer note, Other Information + signature (Section 7 stays where it is);
+           - with a note too long for one page, the normal flow (a keep-together block taller than a page makes the
+             PDF renderer leave gaps), the signature still in one piece.
+         noteLines is a generous count of the note's lines (every tag counts as one, plus one per 60 characters), so a
+         block only gets keep-together when it surely fits on a page: Section 7 + note + signature fit up to ~26 real
+         lines, note + signature up to ~43 (measured in the sandbox, 24/11/2026). -->
+    <apex:variable var="noteLines" value="{!(LEN(BLANKVALUE(client.Notes__c, '')) - LEN(SUBSTITUTE(BLANKVALUE(client.Notes__c, ''), '>', ''))) + LEN(BLANKVALUE(client.Notes__c, '')) / 60}"/>
+    <div style="{!IF(noteLines <= 25, 'page-break-inside: avoid;', '')}">
     <!-- SECTION 7 -->
     <div style="padding-top:10px;">
-        <div style="background:#0A8A7C; color: white; border:1px solid #CCC; padding:5px; font-weight:bold; font-size:18px;">Section 7 — Bank Details</div>
+        <div style="page-break-after: avoid; page-break-inside: avoid; background:#0A8A7C; color: white; border:1px solid #CCC; padding:5px; font-weight:bold; font-size:18px;">Section 7 — Bank Details</div>
         <br/>
-        <table style="width:100%; border-collapse:collapse;border:1px solid #CCC;">
+        <table style="page-break-before: avoid; width:100%; border-collapse:collapse;border:1px solid #CCC;">
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">Account Type</td><td style="padding:4px;border:1px solid #CCC;">{!client.Bank_Account_Type__c}</td></tr>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">Account Owner Name</td><td style="padding:4px;border:1px solid #CCC;">{!client.Bank_Account_Owner_Name__c}</td></tr>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">Bank Name</td><td style="padding:4px;border:1px solid #CCC;">{!client.Bank_Name__c}</td></tr>
-            <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">{!IF(client.Bank_Country_Code__c == 'CA', 'Institution No. + Transit No.', 'Sort Code')}</td><td style="padding:4px;border:1px solid #CCC;">{!client.Bank_Sort_Code__c}</td></tr>
+            <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">{!IF(bankCountry == 'CA', 'Institution No. + Transit No.', 'Sort Code')}</td><td style="padding:4px;border:1px solid #CCC;">{!client.Bank_Sort_Code__c}</td></tr>
+            <!-- audit of 22/11/2026 (F8): an Australian or Canadian bank has no IBAN; the one left from an earlier bank was printed -->
+            <apex:outputPanel layout="none" rendered="{!showIban}">
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">IBAN</td><td style="padding:4px;border:1px solid #CCC;">{!client.Bank_IBAN__c}</td></tr>
+            </apex:outputPanel>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">BIC</td><td style="padding:4px;border:1px solid #CCC;">{!client.Bank_BIC__c}</td></tr>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">Account Number</td><td style="padding:4px;border:1px solid #CCC;">{!client.Bank_Account__c}</td></tr>
         </table>
@@ -781,42 +948,43 @@
     <br/>
     <br/>
 
+    <!-- Other Information + signature: together when they fit on a page (see noteLines above) -->
+    <div style="{!IF(noteLines <= 40, 'page-break-inside: avoid;', '')}">
 <!-- OTHER INFORMATION (Notes__c), added 11/11/2026: only when there is a note -->
     <apex:outputPanel layout="block" rendered="{!NOT(ISBLANK(client.Notes__c))}" style="padding-top:10px;">
-        <div style="background:#0A8A7C; color: white; border:1px solid #CCC; padding:5px; font-weight:bold; font-size:18px;">Other Information</div>
+        <div style="page-break-after: avoid; page-break-inside: avoid; background:#0A8A7C; color: white; border:1px solid #CCC; padding:5px; font-weight:bold; font-size:18px;">Other Information</div>
         <br/>
-        <table style="width:100%; border-collapse:collapse;border:1px solid #CCC;">
+        <table style="page-break-before: avoid; width:100%; border-collapse:collapse;border:1px solid #CCC;">
             <tr><td style="padding:4px;border:1px solid #CCC;"><apex:outputField value="{!client.Notes__c}"/></td></tr>
         </table>
     </apex:outputPanel>
     <br/>
 
-<!-- SIGNATURE -->
-    <div style="padding-top:40px;">
-
-        <div style="position:relative; width:500px;">
-
-            <!-- Signature -->
-            <div style="width:250px; border-top:1px solid #000; position:relative;">
-                <span style="position:absolute; left:100px; top:-20px; color:white;font-size:18px;">
-                    \s1\
-                </span>
-            </div>
-
-            <div style="padding-top:5px;font-style:italic;font-size:18px;">
-                {!client.First_Name__c} {!client.Last_Name__c}
-            </div>
-
-            <!-- Date -->
-            <div style="position:absolute; left:300px; top:-24px; width:120px; text-align:center;">
-                <div style="font-size:12px; padding-bottom:3px;white;color:white;font-size:18px;">
-                    <span>\d1\</span>
-                </div>
-                <div style="border-top:1px solid #000; width:120px;"></div>
-            </div>
-
-        </div>
-
+<!-- SIGNATURE. A table that never splits (24/11/2026): the old block placed the date with position:absolute, which
+     the PDF renderer cannot keep with the rest, so lines and words could land on different pages. Same places as
+     before: signature line 250px, date line 120px starting at 300px, the name and "Signature" under the first line,
+     "Date" under the second (John, 23/11/2026). The DocuSign anchors \s1\ and \d1\ (white text) sit just above each
+     line, \s1\ 100px in, \d1\ centred, as they did. -->
+    <div style="page-break-inside: avoid; padding-top:40px;">
+        <table cellspacing="0" cellpadding="0" style="page-break-inside: avoid; width:420px; table-layout:fixed; border-collapse:collapse;">
+            <tr style="page-break-inside: avoid;">
+                <td style="width:250px; border-bottom:1px solid #000; vertical-align:bottom; padding:0;">
+                    <div style="margin-left:100px; color:white; font-size:18px;">\s1\</div>
+                </td>
+                <td style="width:50px; padding:0;"></td>
+                <td style="width:120px; border-bottom:1px solid #000; vertical-align:bottom; text-align:center; padding:0 0 3px 0; color:white; font-size:18px;">\d1\</td>
+            </tr>
+            <tr style="page-break-inside: avoid;">
+                <td style="vertical-align:top; padding:5px 0 0 0;">
+                    <div style="font-style:italic; font-size:18px;">{!client.First_Name__c} {!client.Last_Name__c}</div>
+                    <div style="font-size:12px; color:#444444;">Signature</div>
+                </td>
+                <td style="padding:0;"></td>
+                <td style="vertical-align:top; text-align:center; padding:5px 0 0 0; font-size:12px; color:#444444;">Date</td>
+            </tr>
+        </table>
+    </div>
+    </div>
     </div>
 
 

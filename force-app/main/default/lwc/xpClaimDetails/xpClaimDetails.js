@@ -243,8 +243,12 @@ export default class XpClaimDetails extends NavigationMixin(LightningElement) {
         return [{ name: 'recordId', type: 'String', value: this.recordId }];
     }
 
+    // The tab of each editor stays the same tab; only the flow inside is mounted again after a Save (flowRun). With
+    // the key of the run on the tab itself, every Save gave the tab set two new tabs: the page then showed the two
+    // editors one under the other, and after a second Save the IPC1394 editor under the "IPCBR1 Editor" tab
+    // (audit of 22/11/2026).
     get editors() {
-        return EDITORS.map((e) => ({ ...e, key: `${e.flow}-${this.flowRun}` }));
+        return EDITORS.map((e) => ({ ...e, runs: [{ key: `${e.flow}-${this.flowRun}` }] }));
     }
 
     get tabs() {
@@ -396,8 +400,23 @@ export default class XpClaimDetails extends NavigationMixin(LightningElement) {
     // O editor terminou (Save do flow): volta para a primeira tela, como a aba da página antiga fazia ao recarregar.
     handleFlowStatus(event) {
         if (event.detail.status === 'FINISHED' || event.detail.status === 'FINISHED_SCREEN') {
+            // Os editores devolvem "saved" (23/11/2026): falso quando o claim mudou com a tela aberta e nada foi gravado.
+            // Um flow sem essa variável (versão antiga) conta como salvo.
+            const out = (event.detail.outputVariables || []).find((v) => v.name === 'saved');
+            const refused = !!out && (out.value === false || out.value === 'false');
             this.flowRun += 1;
-            this.dispatchEvent(new ShowToastEvent({ title: 'Saved', variant: 'success' }));
+            this.dispatchEvent(
+                new ShowToastEvent(
+                    refused
+                        ? {
+                              title: 'Nothing was saved',
+                              message: 'The claim changed while the editor was open. It is open again with the claim as it is now: make your change again and save.',
+                              variant: 'warning',
+                              mode: 'sticky'
+                          }
+                        : { title: 'Saved', variant: 'success' }
+                )
+            );
         }
     }
 

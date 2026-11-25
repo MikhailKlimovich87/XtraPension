@@ -8,7 +8,8 @@
  */
 public with sharing class XpClaimSendToValidation {
 
-    public static final Set<String> FROM_STAGES = new Set<String>{ 'Form In Progress', 'Validation Call', 'Pending Client' };
+    // Fix (23/11/2026): once corrected, the claim goes back the same way
+    public static final Set<String> FROM_STAGES = new Set<String>{ 'Form In Progress', 'Validation Call', 'Pending Client', 'Fix' };
 
     public class State {
         @AuraEnabled public String name;

@@ -27,7 +27,7 @@ const SHORT = { 'Stage 1 ZIP (wet-signature pack)': 'Stage 1 ZIP', 'Stage 2 ZIP 
 // DocuSign; depois de assinado, os formulários completos (Stage 2) que vão para o DWP.
 const STAGE_TAB = {
     'Form In Progress': 'BigEnvelope', 'Validation Call': 'BigEnvelope', 'Form completed': 'BigEnvelope',
-    'Pending Client': 'DocuSign', 'Agent Check': 'DocuSign', 'QC Approved': 'DocuSign', 'Sent for eSignature': 'DocuSign'
+    'Pending Client': 'DocuSign', 'Fix': 'DocuSign', 'Agent Check': 'DocuSign', 'QC Approved': 'DocuSign', 'Sent for eSignature': 'DocuSign'
 };
 
 function docsOf(docs, tab) {

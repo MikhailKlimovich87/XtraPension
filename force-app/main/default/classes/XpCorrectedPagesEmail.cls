@@ -31,6 +31,7 @@ public with sharing class XpCorrectedPagesEmail {
     private static final String ORG_WIDE_EMAIL = 'clients@xtrapension.com';
 
     // What goes attached, in this order: a word of the file's title and what the page is called on the card
+    private static final String YELLOW = '_Yellow';
     private static final List<String> PAGE_WORDS = new List<String>{ 'DWP_Authority', 'IPCBR1_Wet_Signature', 'IPC1394_Wet_Signature', '_Yellow' };
     private static final Map<String, String> PAGE_NAMES = new Map<String, String>{
         'DWP_Authority' => 'Letter of authority',
@@ -40,7 +41,7 @@ public with sharing class XpCorrectedPagesEmail {
     };
     // While the pack is the client's to sign: from the Short Form to the DocuSign
     private static final Set<String> STATUSES = new Set<String>{
-        'Form In Progress', 'Validation Call', 'Form completed', 'Pending Client', 'Agent Check', 'QC Approved'
+        'Form In Progress', 'Validation Call', 'Form completed', 'Pending Client', 'Fix', 'Agent Check', 'QC Approved'
     };
 
     // E-mails built in this transaction (tests cannot see sendEmail, which they skip)
@@ -279,7 +280,12 @@ public with sharing class XpCorrectedPagesEmail {
         ]) {
             String title = link.ContentDocument.Title;
             for (String word : PAGE_WORDS) {
-                if (title == null || !title.contains(word)) {
+                // Audit of 22/11/2026 (D2): the Yellow page is the document whose title ENDS in "_Yellow", as the Stage 1
+                // ZIP and BP_ClientSummaryPdfService pick it. With "_Yellow" anywhere in the title, the ZIP and the DD
+                // mandate of a Mr Yellowlees ("<first>_Yellowlees_<C number>_...") passed for it, and the newest of the
+                // three went to the client as the "Yellow requirements page".
+                Boolean isThisPage = title != null && (word == YELLOW ? title.endsWith(word) : title.contains(word));
+                if (!isThisPage) {
                     continue;
                 }
                 Datetime built = link.ContentDocument.LatestPublishedVersion.CreatedDate;
