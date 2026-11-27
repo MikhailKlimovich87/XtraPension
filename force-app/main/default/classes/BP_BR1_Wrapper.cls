@@ -1,5 +1,12 @@
 public with sharing class BP_BR1_Wrapper {
 
+    // Other information, QC training call of 26/11/2026 (John): the automatic text has no "Please note:" heading, and
+    // note 7 is NOTE_7. OLD_HEADING and OLD_NOTE_7 are the text of before, kept to bring a text saved in the IPCBR1
+    // Editor up to date (salesforce/claims-qc-call-2611-forms/README.md).
+    public static final String NOTE_7 = ' 7 - Verify if inherited Additional Pension / SERPS / Graduated Retirement Benefit is due, where applicable.';
+    public static final String OLD_NOTE_7 = ' 7 - Clarify if inherited Additional Pension / SERPS / Graduated Benefit is due.';
+    public static final String OLD_HEADING = 'Please note:\n\n';
+
     public class ApplicationDataWrapper {
         Public String q1;
         Public String q2;
@@ -411,26 +418,30 @@ public with sharing class BP_BR1_Wrapper {
             return new List<String>{ own, spouse };
         }
 
-        // One name for the Q54 box when husband and wife get different things: what the two have in common
-        // ("Irish State Pension"), else a pointer to Other information, where both are written out.
+        // The Q54 box when the pension is not one name that fits it: "See notes" (QC call of 26/11/2026, John: "It
+        // should be saying see notes"). The line per person is in Other information ("Q54 - Additional Info").
+        @TestVisible
+        private final String SEE_NOTES = 'See notes';
+
+        // One name for the Q54 box: the pension when only one of the two gets one or both get the same (both boxes are
+        // then ticked), "See notes" when husband and wife get different things (26/11/2026; it was the part the two
+        // have in common, "Irish State Pension (see Q64)", or "See Other information (Q54)").
         @TestVisible
         private String localPensionName(String own, String spouse) {
             String name;
             if (String.isBlank(own)) {
                 name = spouse;
-            } else if (String.isBlank(spouse) || own.equalsIgnoreCase(spouse)) {
+            } else if (String.isBlank(spouse) || own.normalizeSpace().equalsIgnoreCase(spouse.normalizeSpace())) {
                 name = own;
             } else {
-                String a = own.contains(' (') ? own.substringBefore(' (') : own;
-                String b = spouse.contains(' (') ? spouse.substringBefore(' (') : spouse;
-                name = a.equalsIgnoreCase(b) ? a + ' (see Q64)' : 'See Other information (Q54)';
+                name = SEE_NOTES;
             }
             return forOneLineBox(name);
         }
 
         // A one-line box of the form is 217pt: about 34 capitals at the form's 10pt. Longer than that was cut at the
         // right edge ("IRISH STATE PENSION (NON-CONTRIBUTOR", found in testing, 23/11/2026). The two long names of the
-        // form's own list are shortened; anything else too long points at Other information, where it is in full.
+        // form's own list are shortened; anything else too long is "See notes", the name being in full in Other information.
         @TestVisible
         private final Integer ONE_LINE_FITS = 34;
         @TestVisible
@@ -438,7 +449,7 @@ public with sharing class BP_BR1_Wrapper {
             if (name == null) return name;
             String t = name.normalizeSpace();
             if (t.length() > ONE_LINE_FITS) t = t.replace('(Non-Contributory)', '(Non-Contrib.)').replace('(Contributory)', '(Contrib.)');
-            return t.length() > ONE_LINE_FITS ? 'See Other information (Q54)' : t;
+            return t.length() > ONE_LINE_FITS ? SEE_NOTES : t;
         }
 
         // City, county and postcode on one line. "Co." goes in front of an Irish county only while the line still
@@ -532,11 +543,76 @@ public with sharing class BP_BR1_Wrapper {
         // none: its Name holds the country), the address, then the dates. '' for a row with nothing in it.
         @TestVisible
         private String ukRowLine(Claimant_Company__c row, Boolean employer) {
-            String place = joinParts(new List<String>{ employer ? row.Name : null, row.Address1__c, row.Address2__c,
-                row.City__c, row.Postcode__c, row.Country__c });
+            String place = joinParts(new List<String>{ employer ? row.Name : null, row.Address1__c, rowAddress2(row),
+                row.City__c, rowPostcode(row), rowCountry(row) });
             String dates = row.From_Date__c == null ? '' : 'from ' + formatDate(row.From_Date__c);
             if (row.To_Date__c != null) dates = (dates == '' ? '' : dates + ' ') + 'to ' + formatDate(row.To_Date__c);
             return joinParts(new List<String>{ place, dates });
+        }
+
+        // ---- QC training call of 26/11/2026 (salesforce/claims-qc-call-2611-forms/README.md) ----
+        // A UK row (address or employer) as Q15, Q18, Q50, their "Additional Info" blocks and the husband's or wife's
+        // rows print it (XpUkAddressPrint): no "United Kingdom" after the town, no Address 2 that repeats the town
+        // ("LONDON / LONDON"), and "NW5" for a postcode typed "NW5 2".
+        private String rowCountry(Claimant_Company__c row) {
+            return XpUkAddressPrint.countryToPrint(row.Country__c);
+        }
+
+        private String rowAddress2(Claimant_Company__c row) {
+            return XpUkAddressPrint.address2ToPrint(row.Address2__c, row.City__c);
+        }
+
+        private String rowPostcode(Claimant_Company__c row) {
+            return XpUkAddressPrint.postcodeToPrint(row.Postcode__c, row.Country__c);
+        }
+
+        // ", country" for cityWithCountry, '' when there is none to print
+        private String rowCountryWithComma(Claimant_Company__c row) {
+            String country = rowCountry(row);
+            return String.isBlank(country) ? '' : ', ' + country;
+        }
+
+        // The dates of a row in "Q15 / Q18 - Additional Info": "15/01/1962 - 15/09/1962" (John: "just put in a hyphen");
+        // one date alone as before
+        private String rowDates(Claimant_Company__c row) {
+            return String.join(new List<String>{ formatDate(row.From_Date__c), formatDate(row.To_Date__c) }, ' - ')
+                .removeStart(' - ').removeEnd(' - ');
+        }
+
+        // One row of "Q15 - Additional Info" / "Q18 - Additional Info": the parts that have a value, then the dates
+        @TestVisible
+        private String additionalRowText(Claimant_Company__c row, Boolean employer) {
+            return joinParts(new List<String>{ employer ? row.Name : null, row.Address1__c, rowAddress2(row), row.City__c,
+                rowCountry(row), rowPostcode(row), rowDates(row) });
+        }
+
+        // Q16 "Tell us about any time you spent in the UK": row 1 is the time lived there, row 2 the time worked there.
+        // The time worked is left out when it is the same as the time lived or falls inside it (C05519 printed
+        // 02/01/1962 - 01/08/1969 twice); it is kept when it adds time before or after, or when a date is missing.
+        @TestVisible
+        private Boolean workedInsideLived(Date livedFrom, Date livedTo, Date workedFrom, Date workedTo) {
+            if (workedFrom == null && workedTo == null) return true;
+            if (livedFrom == null || livedTo == null || workedFrom == null || workedTo == null) return false;
+            return workedFrom >= livedFrom && workedTo <= livedTo;
+        }
+
+        // Q55-Q63: the countries in date order, the earliest "from" first (a row "Ireland, from birth to going to the
+        // UK" is Country 1, the current one Country 2). A row without a "from" date goes last; equal dates keep the
+        // order they came in.
+        @TestVisible
+        private List<Claimant_Country_lived__c> byFromDate(List<Claimant_Country_lived__c> rows) {
+            List<Claimant_Country_lived__c> left = new List<Claimant_Country_lived__c>(rows);
+            List<Claimant_Country_lived__c> sorted = new List<Claimant_Country_lived__c>();
+            while (!left.isEmpty()) {
+                Integer first = 0;
+                for (Integer i = 1; i < left.size(); i++) {
+                    Date a = left[i].From_date__c;
+                    Date b = left[first].From_date__c;
+                    if (a != null && (b == null || a < b)) first = i;
+                }
+                sorted.add(left.remove(first));
+            }
+            return sorted;
         }
 
         // Q50: the claimant's two jobs that ended last, the later one first. A job without an end date counts by its
@@ -693,10 +769,7 @@ public with sharing class BP_BR1_Wrapper {
             this.q14_no = app.Claimant_ever_Lived_UK__c ? false : true;
             this.q14_yes = app.Claimant_ever_Lived_UK__c ? true : false;
 
-            this.q16a = formatDate(app.Claimant_lived_UK_From__c);
-            this.q16b = formatDate(app.Claimant_lived_UK_to__c);
-            this.q16c = formatDate(app.Claimant_worked_UK_From__c);
-            this.q16d = formatDate(app.Claimant_worked_UK_To__c);
+            // Q16 (time lived, then time worked in the UK) is filled after Q15, with the rows Q15 leaves for it
 
             // Q17 HM Forces, from the Claimant_HM_Forces_* fields (long form or Claim page, 10/11/2026); No until asked.
             // Read from the populated fields, so a caller whose query does not select them still gets "No".
@@ -767,72 +840,52 @@ public with sharing class BP_BR1_Wrapper {
             if( ukHadAddress.size()>0) {
                 if(ukHadAddress[0] != null) {
                     this.q15a = ukHadAddress[0].Address1__c;
-                    this.q15b = ukHadAddress[0].Address2__c;
-                    String country = String.isBlank(ukHadAddress[0].Country__c) ? '' : ', ' + ukHadAddress[0].Country__c;
-                    String city = String.isBlank(ukHadAddress[0].City__c) ? '' : ukHadAddress[0].City__c; 
+                    this.q15b = rowAddress2(ukHadAddress[0]);
+                    String country = rowCountryWithComma(ukHadAddress[0]);
+                    String city = String.isBlank(ukHadAddress[0].City__c) ? '' : ukHadAddress[0].City__c;
 
                     this.q15c = cityWithCountry(city, country);
-                    this.q15d = ukHadAddress[0].Postcode__c;
+                    this.q15d = rowPostcode(ukHadAddress[0]);
                     this.q15e = formatDate(ukHadAddress[0].From_Date__c);
                     this.q15f = formatDate(ukHadAddress[0].To_Date__c);
 
-                    if(String.isBlank(ukHadAddress[0].Address2__c)) {
+                    if(String.isBlank(rowAddress2(ukHadAddress[0]))) {
                         this.q15b =  cityWithCountry(city, country);
                         this.q15c = '';
-                        this.q15d = ukHadAddress[0].Postcode__c;
+                        this.q15d = rowPostcode(ukHadAddress[0]);
                     }
                 }
 
                 if(ukHadAddress.size()>1 && ukHadAddress[1] != null) {
                     this.q15g = ukHadAddress[1].Address1__c;
-                    this.q15h = ukHadAddress[1].Address2__c;
-                    String country = String.isBlank(ukHadAddress[1].Country__c) ? '' :  ', ' + ukHadAddress[1].Country__c;
-                    String city = String.isBlank(ukHadAddress[1].City__c) ? '' : ukHadAddress[1].City__c; 
+                    this.q15h = rowAddress2(ukHadAddress[1]);
+                    String country = rowCountryWithComma(ukHadAddress[1]);
+                    String city = String.isBlank(ukHadAddress[1].City__c) ? '' : ukHadAddress[1].City__c;
                     this.q15i = cityWithCountry(city, country);
-                    this.q15j = ukHadAddress[1].Postcode__c;
+                    this.q15j = rowPostcode(ukHadAddress[1]);
                     this.q15k = formatDate(ukHadAddress[1].From_Date__c);
                     this.q15l = formatDate(ukHadAddress[1].To_Date__c);
 
-                    if(String.isBlank(ukHadAddress[1].Address2__c)) {
+                    if(String.isBlank(rowAddress2(ukHadAddress[1]))) {
                         this.q15h =  cityWithCountry(city, country);
                         this.q15i = '';
-                        this.q15j = ukHadAddress[1].Postcode__c;
+                        this.q15j = rowPostcode(ukHadAddress[1]);
                     }
                 }
-                
+
 
                 if(ukHadAddress.size()>2) {
                     Integer index = 0;
-                    notes = notes + '===================\n'; 
-                    notes = notes + 'Q15 - Additional Info: \n\n';            
+                    notes = notes + '===================\n';
+                    notes = notes + 'Q15 - Additional Info: \n\n';
                     for(Claimant_Company__c item : ukHadAddress) {
                         index ++;
-                        if(index>2) { 
-                            if(String.isNotBlank(item.Address1__c)) {                           
-                                notes = notes + 'UK address: ';                         
-                                if (String.isNotBlank(item.Address1__c)) {
-                                    notes = notes + item.Address1__c + ', ';
-                                }
-                                if (String.isNotBlank(item.Address2__c)) {
-                                    notes = notes + item.Address2__c + ', ';
-                                }
-                                if (String.isNotBlank(item.City__c)) {
-                                    notes = notes + item.City__c + ', ';
-                                }
-                                if (String.isNotBlank(item.Country__c)) {
-                                    notes = notes + item.Country__c + ', ';
-                                }
-                                if (String.isNotBlank(item.Postcode__c)) {
-                                    notes = notes + item.Postcode__c + ', ';
-                                }
-                                if (item.From_Date__c != null) {
-                                    notes = notes + formatDate(item.From_Date__c) + ', ';
-                                }
-                                if (item.To_Date__c!= null) {
-                                    notes = notes + formatDate(item.To_Date__c) + ', ';
-                                }
-                                notes = notes.removeEnd(', ');
-                                notes = notes + '\n\n'; 
+                        if(index>2) {
+                            if(String.isNotBlank(item.Address1__c)) {
+                                // 26/11/2026: no "United Kingdom", Address 2 not repeating the town, "NW5" for
+                                // "NW5 2", and the dates as "from - to"
+                                notes = notes + 'UK address: ' + additionalRowText(item, false);
+                                notes = notes + '\n\n';
                             } else {
                                 withoutAddressCompanies.add(item);
                             }                          
@@ -840,22 +893,24 @@ public with sharing class BP_BR1_Wrapper {
                     }
                 }
             }
-            if(withoutAddressCompanies.size()>0) {
-                if (withoutAddressCompanies[0].From_Date__c != null) {
-                    this.q16e =   formatDate(withoutAddressCompanies[0].From_Date__c);
-                }
-                if (withoutAddressCompanies[0].To_Date__c != null) {
-                    this.q16f =   formatDate(withoutAddressCompanies[0].To_Date__c);
-                }
+            // Q16 (26/11/2026): the time worked in the UK is not printed again when it is the time lived there or
+            // falls inside it; the rows after it then move up one.
+            List<Date> q16Rows = new List<Date>{ app.Claimant_lived_UK_From__c, app.Claimant_lived_UK_to__c };
+            if (!workedInsideLived(app.Claimant_lived_UK_From__c, app.Claimant_lived_UK_to__c, app.Claimant_worked_UK_From__c, app.Claimant_worked_UK_To__c)) {
+                q16Rows.addAll(new List<Date>{ app.Claimant_worked_UK_From__c, app.Claimant_worked_UK_To__c });
             }
-            if(withoutAddressCompanies.size()>1) {
-                if (withoutAddressCompanies[1].From_Date__c != null) {
-                    this.q16g =   formatDate(withoutAddressCompanies[1].From_Date__c);
-                }
-                if (withoutAddressCompanies[1].To_Date__c != null) {
-                    this.q16h =   formatDate(withoutAddressCompanies[1].To_Date__c);
-                }
+            for (Claimant_Company__c item : withoutAddressCompanies) {
+                q16Rows.addAll(new List<Date>{ item.From_Date__c, item.To_Date__c });
             }
+            while (q16Rows.size() < 8) q16Rows.add(null);
+            this.q16a = formatDate(q16Rows[0]);
+            this.q16b = formatDate(q16Rows[1]);
+            this.q16c = formatDate(q16Rows[2]);
+            this.q16d = formatDate(q16Rows[3]);
+            this.q16e = q16Rows[4] == null ? null : formatDate(q16Rows[4]);
+            this.q16f = q16Rows[5] == null ? null : formatDate(q16Rows[5]);
+            this.q16g = q16Rows[6] == null ? null : formatDate(q16Rows[6]);
+            this.q16h = q16Rows[7] == null ? null : formatDate(q16Rows[7]);
 
             if(withoutAddressCompanies.size()>2) {
                 Integer index = 0;  
@@ -884,17 +939,17 @@ public with sharing class BP_BR1_Wrapper {
                         firstLine = firstLine + ukCompaniesClaim[0].Address1__c + ', ';
                     }
                     this.q18a = firstLine.removeEnd(', ');
-                    this.q18b = ukCompaniesClaim[0].Address2__c;
-                    String country = String.isBlank(ukCompaniesClaim[0].Country__c) ? '' : ', ' + ukCompaniesClaim[0].Country__c;
+                    this.q18b = rowAddress2(ukCompaniesClaim[0]);
+                    String country = rowCountryWithComma(ukCompaniesClaim[0]);
                     this.q18c = cityWithCountry(ukCompaniesClaim[0].City__c, country);
-                    this.q18d = ukCompaniesClaim[0].Postcode__c;
+                    this.q18d = rowPostcode(ukCompaniesClaim[0]);
                     this.q18e = formatDate(ukCompaniesClaim[0].From_Date__c);
                     this.q18f = formatDate(ukCompaniesClaim[0].To_Date__c);
 
-                    if(String.isBlank(ukCompaniesClaim[0].Address2__c)) {
+                    if(String.isBlank(rowAddress2(ukCompaniesClaim[0]))) {
                         this.q18b = cityWithCountry(ukCompaniesClaim[0].City__c, country);
                         this.q18c = '';
-                        this.q18d = ukCompaniesClaim[0].Postcode__c;
+                        this.q18d = rowPostcode(ukCompaniesClaim[0]);
                     }
                 }
 
@@ -907,54 +962,30 @@ public with sharing class BP_BR1_Wrapper {
                         firstLine = firstLine + ukCompaniesClaim[1].Address1__c + ', ';
                     }
                     this.q18h = firstLine.removeEnd(', ');
-                    this.q18i = ukCompaniesClaim[1].Address2__c;
-                    String country = String.isBlank(ukCompaniesClaim[1].Country__c) ? '' : ', ' + ukCompaniesClaim[1].Country__c;
+                    this.q18i = rowAddress2(ukCompaniesClaim[1]);
+                    String country = rowCountryWithComma(ukCompaniesClaim[1]);
                     this.q18j = cityWithCountry(ukCompaniesClaim[1].City__c, country);
-                    this.q18k = ukCompaniesClaim[1].Postcode__c;
+                    this.q18k = rowPostcode(ukCompaniesClaim[1]);
                     this.q18l = formatDate(ukCompaniesClaim[1].From_Date__c);
                     this.q18m = formatDate(ukCompaniesClaim[1].To_Date__c);
 
-                    if(String.isBlank(ukCompaniesClaim[1].Address2__c)) {
+                    if(String.isBlank(rowAddress2(ukCompaniesClaim[1]))) {
                         this.q18i =  cityWithCountry(ukCompaniesClaim[1].City__c, country);
                         this.q18j = '';
-                        this.q18k = ukCompaniesClaim[1].Postcode__c;
+                        this.q18k = rowPostcode(ukCompaniesClaim[1]);
                     }
                 }
 
                 if(ukCompaniesClaim.size()>2) {
-                    Integer index = 0; 
-                    notes = notes + '===================\n'; 
-                    notes = notes + 'Q18 - Additional Info: \n\n';        
+                    Integer index = 0;
+                    notes = notes + '===================\n';
+                    notes = notes + 'Q18 - Additional Info: \n\n';
                     for(Claimant_Company__c item : ukCompaniesClaim) {
                         index ++;
-                        if(index>2) { 
-                            notes = notes + 'Employer ' + index + ': ';
-                            if(String.isNotBlank(item.Name)) {
-                                notes = notes + item.Name + ', ';
-                            }                         
-                            if (String.isNotBlank(item.Address1__c)) {
-                                notes = notes + item.Address1__c + ', ';
-                            }
-                            if (String.isNotBlank(item.Address2__c)) {
-                                notes = notes + item.Address2__c + ', ';
-                            }
-                            if (String.isNotBlank(item.City__c)) {
-                                notes = notes + item.City__c + ', ';
-                            }
-                            if (String.isNotBlank(item.Country__c)) {
-                                notes = notes + item.Country__c + ', ';
-                            }
-                            if (String.isNotBlank(item.Postcode__c)) {
-                                notes = notes + item.Postcode__c + ', ';
-                            }
-                            if (item.From_Date__c != null) {
-                                notes = notes + formatDate(item.From_Date__c) + ', ';
-                            }
-                            if (item.To_Date__c!= null) {
-                                notes = notes + formatDate(item.To_Date__c) + ', ';
-                            }
-                            notes = notes.removeEnd(', ');
-                            notes = notes + '\n\n';                            
+                        if(index>2) {
+                            // 26/11/2026: as "Q15 - Additional Info" (no UK, no town twice, "NW5", "from - to")
+                            notes = notes + 'Employer ' + index + ': ' + additionalRowText(item, true);
+                            notes = notes + '\n\n';
                         }
                     }
                 }
@@ -978,28 +1009,28 @@ public with sharing class BP_BR1_Wrapper {
                 ? endedLast(ukCompaniesClaim) : new List<Claimant_Company__c>();
             if (q50Employers.size() > 0) {
                 Claimant_Company__c job = q50Employers[0];
-                String country = String.isBlank(job.Country__c) ? '' : ', ' + job.Country__c;
+                String country = rowCountryWithComma(job);
                 this.q50a = joinParts(new List<String>{ job.Name, job.Address1__c });
-                this.q50b = job.Address2__c;
+                this.q50b = rowAddress2(job);
                 this.q50c = cityWithCountry(job.City__c, country);
-                this.q50d = job.Postcode__c;
+                this.q50d = rowPostcode(job);
                 this.q50f = formatDate(job.From_Date__c);
                 this.q50g = formatDate(job.To_Date__c);
-                if (String.isBlank(job.Address2__c)) {
+                if (String.isBlank(rowAddress2(job))) {
                     this.q50b = cityWithCountry(job.City__c, country);
                     this.q50c = '';
                 }
             }
             if (q50Employers.size() > 1) {
                 Claimant_Company__c job = q50Employers[1];
-                String country = String.isBlank(job.Country__c) ? '' : ', ' + job.Country__c;
+                String country = rowCountryWithComma(job);
                 this.q50h = joinParts(new List<String>{ job.Name, job.Address1__c });
-                this.q50i = job.Address2__c;
+                this.q50i = rowAddress2(job);
                 this.q50j = cityWithCountry(job.City__c, country);
-                this.q50k = job.Postcode__c;
+                this.q50k = rowPostcode(job);
                 this.q50m = formatDate(job.From_Date__c);
                 this.q50n = formatDate(job.To_Date__c);
-                if (String.isBlank(job.Address2__c)) {
+                if (String.isBlank(rowAddress2(job))) {
                     this.q50i = cityWithCountry(job.City__c, country);
                     this.q50j = '';
                 }
@@ -1300,9 +1331,11 @@ public with sharing class BP_BR1_Wrapper {
                     // free text (every claim until the long form's pickers are live): who gets it is not known, so no
                     // box is ticked for a couple. With no husband or wife alive it can only be the client.
                     String freeText = app.isYourPartnerCurrentlyGetPensionText__c.trim();
-                    this.q54a = freeText.length() <= ONE_LINE_FITS && !freeText.contains('\n') ? freeText : 'See Other information (Q54)';
+                    this.q54a = freeText.length() <= ONE_LINE_FITS && !freeText.contains('\n') ? freeText : SEE_NOTES;
                     if (!spouseAlive) this.q54b_you = true;
                 }
+                // "Reference number, if known" (q54c) stays blank: the DWP has the PPS number and asks the office below
+                // (John, 26/11/2026: "we don't have a reference number... skip that one")
                 if (String.isNotBlank(this.q54a)) {
                     List<String> office = localOffice(app.Current_Address_Abroad_Country_Name__c);
                     this.q54d = office[0];
@@ -1324,6 +1357,8 @@ public with sharing class BP_BR1_Wrapper {
                     if (withSpouse || livedRow.getPopulatedFieldsAsMap().get('Is_Partner__c') != true) livedIn.add(livedRow);
                 }
             }
+            // In date order (26/11/2026): Country 1 is the earliest, so the time in Ireland before the UK comes first
+            livedIn = byFromDate(livedIn);
 
             if(livedIn.size()>0) { 
                 contryLivedList.addAll(livedIn);
@@ -1437,14 +1472,17 @@ public with sharing class BP_BR1_Wrapper {
 
             // Note 1 is new (John, 23/11/2026): Q11 and Q31-Q33 say "No" to sending certificates because certified
             // copies go in the envelope, and this says so at the top.
-            this.q64 = 'Please note:\n\n' +
+            // QC call of 26/11/2026 (John): no "Please note:" heading ("I'd kill off that to give us a bit more space"),
+            // and note 7 asks to verify, with "Retirement" and "where applicable". OLD_HEADING / OLD_NOTE_7 /
+            // NOTE_7 are what a text saved in the IPCBR1 Editor before that day was brought up to date with.
+            this.q64 =
                 ' 1 - Certified copies of ID and of marriage, divorce and death certificates, as applicable, are enclosed.\n\n' +
                 ' 2 - This is a first-time claim — not a LEAP underpayment review.\n\n' +
                 ' 3 - Claim is deferred, not a late claim. Do not apply 12-month backdating or treat as retrospective arrears.\n\n' +
                 ' 4 - Pre-2016 (old system) rules only apply.\n\n' +
                 ' 5 - Post-2016 10-year minimum qualifying period does not apply.\n\n' +
                 ' 6 - Authorised representative is XtraPension Ltd (Letter of Authority encl).\n\n' +
-                ' 7 - Clarify if inherited Additional Pension / SERPS / Graduated Benefit is due.\n\n' +
+                BP_BR1_Wrapper.NOTE_7 + '\n\n' +
                 ' 8 - Trace existing NINO, or allocate a DWP administrative NINO if none exists.\n\n' +
                 ' 9 - Process under the reciprocal agreement rules for claimant\'s country of residence.\n\n' +
                 '10 - Claimant confirms no Adult Dependency Increase or disqualifying overlapping benefits were received during the deferral period.\n\n' +

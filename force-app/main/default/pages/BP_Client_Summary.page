@@ -41,11 +41,12 @@
         </div>
         <br/>
         <table style="page-break-before: avoid; width:100%; border:1px solid #CCC; border-collapse:collapse;">
-            <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">First Name</td><td style="padding:4px; border:1px solid #CCC;">{!client.Friend_First_Name__c}</td></tr>
-            <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Last Name</td><td style="padding:4px; border:1px solid #CCC;">{!client.Friend_Last_Name__c}</td></tr>
-            <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Tel</td><td style="padding:4px; border:1px solid #CCC;">{!client.Friend_Phone__c}</td></tr>
-            <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Email</td><td style="padding:4px; border:1px solid #CCC;">{!client.Friend_Email__c}</td></tr>
-            <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Relationship to Claimant</td><td style="padding:4px; border:1px solid #CCC;">{!client.Relationship__c}</td></tr>
+            <!-- QC call of 26/11/2026 (John): no helper given, every row says N/A; the section and its number stay -->
+            <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">First Name</td><td style="padding:4px; border:1px solid #CCC;">{!IF(noHelper, 'N/A', client.Friend_First_Name__c)}</td></tr>
+            <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Last Name</td><td style="padding:4px; border:1px solid #CCC;">{!IF(noHelper, 'N/A', client.Friend_Last_Name__c)}</td></tr>
+            <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Tel</td><td style="padding:4px; border:1px solid #CCC;">{!IF(noHelper, 'N/A', client.Friend_Phone__c)}</td></tr>
+            <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Email</td><td style="padding:4px; border:1px solid #CCC;">{!IF(noHelper, 'N/A', client.Friend_Email__c)}</td></tr>
+            <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Relationship to Claimant</td><td style="padding:4px; border:1px solid #CCC;">{!IF(noHelper, 'N/A', client.Relationship__c)}</td></tr>
         </table>
     </div>
     <br/>
@@ -61,14 +62,15 @@
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Middle Name</td><td style="padding:4px; border:1px solid #CCC;">{!client.Claimant_Middle_Name__c}</td></tr>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Surname / Family Name</td><td style="padding:4px; border:1px solid #CCC;">{!client.Last_Name__c}</td></tr>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Other Names in Full</td><td style="padding:4px; border:1px solid #CCC;">{!client.Claimant_other_names__c}</td></tr>
+            <!-- QC call of 26/11/2026: the maiden name with the other names, before the date of birth -->
+            <apex:outputPanel layout="none" rendered="{!NOT(ISBLANK(client.Claimant_maiden_Name__c))}">
+                <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Maiden Name</td><td style="padding:4px; border:1px solid #CCC;">{!client.Claimant_maiden_Name__c}</td></tr>
+            </apex:outputPanel>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Date of Birth</td><td style="padding:4px; border:1px solid #CCC;">
                 <apex:outputText value="{0,date,dd/MM/yyyy}">
                         <apex:param value="{!client.Claimant_dob__c}"/>
                 </apex:outputText>
             </td></tr>
-            <apex:outputPanel layout="none" rendered="{!NOT(ISBLANK(client.Claimant_maiden_Name__c))}">
-                <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Maiden Name</td><td style="padding:4px; border:1px solid #CCC;">{!client.Claimant_maiden_Name__c}</td></tr>
-            </apex:outputPanel>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Tel</td><td style="padding:4px; border:1px solid #CCC;">{!client.Phone__c}</td></tr>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Email</td><td style="padding:4px; border:1px solid #CCC;">{!client.Email__c}</td></tr>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px; border:1px solid #CCC;">Marital Status</td><td style="padding:4px; border:1px solid #CCC;">{!client.Claimant_marital_Status__c}</td></tr>
@@ -166,7 +168,8 @@
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">Address 1</td><td style="padding:4px;border:1px solid #CCC;">{!client.Claimant_address1__c}</td></tr>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">Address 2</td><td style="padding:4px;border:1px solid #CCC;">{!client.Claimant_address2__c}</td></tr>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">City</td><td style="padding:4px;border:1px solid #CCC;">{!client.Claimant_City__c}</td></tr>
-            <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">State / Province </td><td style="padding:4px;border:1px solid #CCC;">{!client.Current_Address_Abroad_State_Name__c}</td></tr>
+            <!-- "County Galway" in Ireland (QC call of 26/11/2026) -->
+            <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">State / Province </td><td style="padding:4px;border:1px solid #CCC;">{!claimantState}</td></tr>
         </table>
     </div>
     <br/>
@@ -865,22 +868,7 @@
                 <apex:outputText value="{0,date,dd/MM/yyyy}">
                     <apex:param value="{!client.Pension_Start_Date__c}"/>
                 </apex:outputText></td></tr> -->
-            <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">Do you intend to work for an employer after reaching state pension age?</td><td style="padding:4px;border:1px solid #CCC;">
-                <apex:outputPanel rendered="{!client.Pension_Work_After_Pension_Age__c}"> 
-                        <span style="font-family: Arial Unicode MS;display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;">&#10003;</span>
-                        <span style="vertical-align:middle;">Yes</span>
-                        &nbsp;&nbsp;&nbsp;
-                        <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;vertical-align:middle;"></span>
-                        <span style="vertical-align:middle;">No</span>
-                    </apex:outputPanel>
-                    
-                    <apex:outputPanel rendered="{!!client.Pension_Work_After_Pension_Age__c}">
-                        <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;"></span>
-                        <span style="vertical-align:middle;">Yes</span>
-                        &nbsp;&nbsp;&nbsp;
-                        <span style="font-family: Arial Unicode MS;display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;">&#10003;</span>
-                        <span style="vertical-align:middle;">No</span>
-                    </apex:outputPanel></td></tr>
+            <!-- QC call of 26/11/2026 (John): claiming from today, already put off, intend to work, prison: "two yeses and then two nos" -->
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">Have you already put off getting your State Pension?</td><td style="padding:4px;border:1px solid #CCC;">
                 <apex:outputPanel rendered="{!client.Pension_Deferred_Pension__c}"> 
                         <span style="font-family: Arial Unicode MS;display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;">&#10003;</span>
@@ -891,6 +879,22 @@
                     </apex:outputPanel>
                     
                     <apex:outputPanel rendered="{!!client.Pension_Deferred_Pension__c}">
+                        <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;"></span>
+                        <span style="vertical-align:middle;">Yes</span>
+                        &nbsp;&nbsp;&nbsp;
+                        <span style="font-family: Arial Unicode MS;display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;">&#10003;</span>
+                        <span style="vertical-align:middle;">No</span>
+                    </apex:outputPanel></td></tr>
+            <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">Do you intend to work for an employer after reaching state pension age?</td><td style="padding:4px;border:1px solid #CCC;">
+                <apex:outputPanel rendered="{!client.Pension_Work_After_Pension_Age__c}"> 
+                        <span style="font-family: Arial Unicode MS;display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;">&#10003;</span>
+                        <span style="vertical-align:middle;">Yes</span>
+                        &nbsp;&nbsp;&nbsp;
+                        <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;vertical-align:middle;"></span>
+                        <span style="vertical-align:middle;">No</span>
+                    </apex:outputPanel>
+                    
+                    <apex:outputPanel rendered="{!!client.Pension_Work_After_Pension_Age__c}">
                         <span style="display:inline-block;width:16px;height:16px;border:1px solid #000;text-align:center;line-height:12px;font-size:16px;vertical-align:middle;"></span>
                         <span style="vertical-align:middle;">Yes</span>
                         &nbsp;&nbsp;&nbsp;
@@ -944,6 +948,8 @@
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">BIC</td><td style="padding:4px;border:1px solid #CCC;">{!client.Bank_BIC__c}</td></tr>
             <tr><td style="width:35%; font-weight:bold; background:#F0F0F0; padding:4px;border:1px solid #CCC;">Account Number</td><td style="padding:4px;border:1px solid #CCC;">{!client.Bank_Account__c}</td></tr>
         </table>
+        <!-- QC call of 26/11/2026 (John): in red, just under the bank details -->
+        <div style="page-break-before: avoid; color:#C00000; font-weight:bold; font-size:15px; padding:6px 0 0 0;">Please double-check every detail. To receive payment, bank details must be 100% accurate.</div>
     </div>
     <br/>
     <br/>

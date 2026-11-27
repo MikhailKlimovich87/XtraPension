@@ -1,6 +1,8 @@
 public with sharing class BP_ClientSummaryPdfController {
 
     public Basic__c client { get; private set; }
+    // Canada (25/11/2026): the transit number given on the Short Form, for the yellow page
+    public String shortFormTransit { get; private set; }
     public List<String> addressLines { get; private set; }
     public String ninoString {get; private set; }
     // Client summary "UK NINO?" (12/11/2026): "Forgot" (had one, number not known) is a Yes, like BR1 Q5a and the
@@ -42,7 +44,10 @@ public with sharing class BP_ClientSummaryPdfController {
         UkRow(Claimant_Company__c row) {
             this.name = row.Name;
             List<String> parts = new List<String>();
-            for (String part : new List<String>{ row.Address1__c, row.Address2__c, row.City__c, row.Postcode__c, row.Country__c }) {
+            // QC call of 26/11/2026: as the IPCBR1 prints a UK row (XpUkAddressPrint): no "United Kingdom", no Address 2
+            // that repeats the town ("162 City Rd, London, London"), "NW5" for a postcode typed "NW5 2"
+            for (String part : new List<String>{ row.Address1__c, XpUkAddressPrint.address2ToPrint(row.Address2__c, row.City__c), row.City__c,
+                    XpUkAddressPrint.postcodeToPrint(row.Postcode__c, row.Country__c), XpUkAddressPrint.countryToPrint(row.Country__c) }) {
                 if (String.isNotBlank(part)) parts.add(part.trim());
             }
             this.address = String.join(parts, ', ');
@@ -68,6 +73,13 @@ public with sharing class BP_ClientSummaryPdfController {
     // Yes, the same rule as IPCBR1 Q48, so the two documents agree. The summary read step 2 alone, the IPCBR1 step 6.
     public Boolean paidMarriedWomansStamp { get; private set; }
 
+    // ---- QC training call of 26/11/2026 (salesforce/claims-qc-call-2611-forms/README.md) ----
+    // State / Province of an address in Ireland as "County Galway" (John: "Do we not need County Galway in there for
+    // state province?"), the claimant's and the husband's or wife's; one already "Co. X" or "County X" as it is
+    public String claimantState { get; private set; }
+    // No helper given: Section 1 keeps its rows (and the numbering), each one "N/A" (John: "N/A, capitals")
+    public Boolean noHelper { get; private set; }
+
     public BP_ClientSummaryPdfController() {
 
         String recordId =
@@ -80,6 +92,7 @@ public with sharing class BP_ClientSummaryPdfController {
         }
 
         client = getApplication(recordId)[0];
+        shortFormTransit = (String) client.get('Bank_Transit_Number__c');
         ninoString = '';
         // Audit of 22/11/2026 (D4 / D5). "On file" is a real number: the text of the field is a NINO once spaces, dots
         // and dashes are taken out (XpClaimNino); "NA", "none" or "not known" typed there is not one.
@@ -118,6 +131,10 @@ public with sharing class BP_ClientSummaryPdfController {
         partnerAddress2 = sameAddress ? client.Claimant_address2__c : client.Partner_Address2__c;
         partnerCity = sameAddress ? client.Claimant_City__c : client.Partner_City__c;
         partnerState = sameAddress ? client.Current_Address_Abroad_State_Name__c : client.Partner_State_Name__c;
+        partnerState = countyForPrint(partnerState, partnerCountry);
+        claimantState = countyForPrint(client.Current_Address_Abroad_State_Name__c, client.Current_Address_Abroad_Country_Name__c);
+        noHelper = String.isBlank(client.Friend_First_Name__c) && String.isBlank(client.Friend_Last_Name__c)
+            && String.isBlank(client.Friend_Phone__c) && String.isBlank(client.Friend_Email__c) && String.isBlank(client.Relationship__c);
         partnerFormerNameLabel = client.Partner_Title__c == 'Mr' ? 'Previous / Maiden Name' : 'Maiden Name';
         hasUkCompanies = client.Claimant_Companies__r != null && !client.Claimant_Companies__r.isEmpty();
         ukEmployers = new List<UkRow>();
@@ -183,6 +200,17 @@ public with sharing class BP_ClientSummaryPdfController {
             m = m.substring(f.length()).normalizeSpace();
         }
         return String.isBlank(f) ? m : (String.isBlank(m) ? f : f + ' ' + m);
+    }
+
+    // "Galway" in Ireland -> "County Galway"; "Co. Galway", "Co Galway", "County Galway", another country or a blank
+    // box as they are
+    @TestVisible
+    private static String countyForPrint(String state, String country) {
+        if (String.isBlank(state) || country == null || country.trim().toLowerCase() != 'ireland') return state;
+        String t = state.trim();
+        String low = t.toLowerCase();
+        if (low.startsWith('co.') || low.startsWith('co ') || low.startsWith('county ')) return t;
+        return 'County ' + t;
     }
 
     // Has_Nino__c as the DWP letter prints it: Forgot -> Not known, Never Had -> None (12/11/2026)
@@ -307,6 +335,7 @@ public with sharing class BP_ClientSummaryPdfController {
                 Bank_Name__c,
                 Bank_Sort_Code__c,
                 Bank_Country_Code__c,
+                Bank_Transit_Number__c,
                 Bank_IBAN__c,
                 Bank_Account__c,
                 Bank_BIC__c,
@@ -327,6 +356,8 @@ public with sharing class BP_ClientSummaryPdfController {
                         Is_Partner__c
                     FROM ClaimantCountrieslived__r
                     WHERE Is_Partner__c = false
+                    // the order of the IPCBR1's Q55-Q63 (26/11/2026): the earliest first
+                    ORDER BY From_Date__c ASC NULLS LAST, CreatedDate ASC
                 ),
 
                 (

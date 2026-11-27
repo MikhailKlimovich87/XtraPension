@@ -14,6 +14,7 @@ export const ALIASES = {
     Short_Form_Link__c: ['short form', 'small form', 'agent form', 'link'],
     Personal_Details_Form_Link__c: ['client form', 'client link', 'form link', 'link', 'full form'],
     Step__c: ['step', 'form step', 'where is the client', 'page'],
+    Impact_PDF__c: ['impact', 'impact pdf', 'impact check', 'irish income', 'non contributory', 'pdf'],
     Agent_Form_Step__c: ['agent step', 'step'],
     Claimant_title__c: ['title', 'mr', 'mrs', 'ms', 'miss', 'salutation'],
     First_Name__c: ['name', 'forename', 'given name', 'client name'],

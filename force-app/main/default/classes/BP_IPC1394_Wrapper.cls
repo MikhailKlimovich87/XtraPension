@@ -136,6 +136,14 @@ public with sharing class BP_IPC1394_Wrapper {
             return 'Co. ' + t;
         }
 
+        // QC call of 26/11/2026: a UK postcode typed as its first part and the sector digit ("NW5 2") prints as the
+        // first part, the rule of the IPCBR1 (XpUkAddressPrint). Here only for an address whose country is the UK:
+        // the claimant's address and the bank are abroad, and a blank country is not taken for the UK.
+        @TestVisible
+        private String ukPostcode(String postcode, String country) {
+            return String.isBlank(country) ? postcode : XpUkAddressPrint.postcodeToPrint(postcode, country);
+        }
+
         public ApplicationDataWrapper(Basic__c app) {
             this.Q1 = app.Claimant_title__c;
             this.Q2 = app.First_Name__c;
@@ -196,7 +204,8 @@ public with sharing class BP_IPC1394_Wrapper {
                 addressLine = addressLine + ', ' + countyForPrint(app.Current_Address_Abroad_State_Name__c, app.Current_Address_Abroad_Country_Name__c);
             }
             if(String.isNotBlank(app.Eircode__c)) {
-                addressLine = addressLine + ', ' + app.Eircode__c;
+                // a UK postcode typed "NW5 2" prints "NW5", as on the IPCBR1 (26/11/2026; only for an address in the UK)
+                addressLine = addressLine + ', ' + ukPostcode(app.Eircode__c, app.Current_Address_Abroad_Country_Name__c);
             }
             if(String.isNotBlank(app.Current_Address_Abroad_Country_Name__c)){
                 addressLine = addressLine + ', ' + app.Current_Address_Abroad_Country_Name__c;
@@ -205,20 +214,14 @@ public with sharing class BP_IPC1394_Wrapper {
             this.Q10 = formatBankAddress(addressLine);
             this.Q11 = app.Bank_Name__c;
 
-            String bankAddressLine = '';
-
-            if(String.isNotBlank(app.Bank_Address__c)) {
-                bankAddressLine = bankAddressLine + app.Bank_Address__c;
+            // 25/11/2026: with no street (bank details still to come) the line began with ", " and Q12 printed
+            // ", Ireland" (C05500, C05502, C05514, C05515, C05517, C05522). Only the parts that have a value are joined,
+            // with the same ", ", so a full address is the same text as before.
+            List<String> bankParts = new List<String>();
+            for (String part : new List<String>{ app.Bank_Address__c, app.Bank_City__c, ukPostcode(app.Bank_Post_Code__c, app.Bank_Country__c), app.Bank_Country__c }) {
+                if (String.isNotBlank(part)) bankParts.add(part);
             }
-            if(String.isNotBlank(app.Bank_City__c)) {
-                bankAddressLine = bankAddressLine + ', ' + app.Bank_City__c;
-            }
-            if(String.isNotBlank(app.Bank_Post_Code__c)) {
-                bankAddressLine = bankAddressLine + ', ' + app.Bank_Post_Code__c;
-            }
-            if(String.isNotBlank(app.Bank_Country__c)) {
-                bankAddressLine = bankAddressLine + ', ' + app.Bank_Country__c;
-            }
+            String bankAddressLine = String.join(bankParts, ', ');
 
             this.Q12 = formatBankAddress(bankAddressLine);
             this.Q13_check_Checking = true;

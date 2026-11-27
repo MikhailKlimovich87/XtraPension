@@ -204,6 +204,103 @@ private class XpDocuSignVoidTest {
         System.assertEquals(6, refused.size(), String.valueOf(refused));
     }
 
+    // ---- Sales: Application__c (25/11/2026) ----
+
+    private static Application__c app(String status) {
+        TestDataFactory.createTestCountry(true);
+        Account acc = TestDataFactory.createAccount(true);
+        Contact c = [SELECT Id FROM Contact WHERE AccountId = :acc.Id LIMIT 1];
+        Application__c a = TestDataFactory.createApplication(c.Id, true);
+        // earlier stamps of the statuses it can go back to: a void must not change who approved it, or when
+        update new Application__c(Id = a.Id, Status__c = status,
+            QC_Approved_Changed_Date__c = Date.newInstance(2026, 11, 2), QC_Approved_Changed_User__c = UserInfo.getUserId(),
+            Iffy_List_Changed_Date__c = Date.newInstance(2026, 11, 3));
+        return a;
+    }
+
+    private static String appStatus(Id appId) {
+        return [SELECT Status__c FROM Application__c WHERE Id = :appId].Status__c;
+    }
+
+    @IsTest
+    static void applicationGoesBackWhereItWasBeforeSending() {
+        Application__c a = app(OUT);
+        insert row(a.Id, ONE, 'Sent');
+        fake(new Map<String, String>{ ONE => 'Sent' });
+        XpDocuSignVoid.statusBeforeSendingForTest = 'Iffy List';
+
+        XpDocuSignVoid.State s = XpDocuSignVoid.load(a.Id);
+        System.assertEquals('Iffy List', s.defaultAfter);
+        System.assertEquals(2, s.afterOptions.size());
+        XpDocuSignVoid.Result r = run(a.Id, 'Correction', s.defaultAfter);
+
+        System.assertEquals(1, r.voided);
+        System.assertEquals('Iffy List', appStatus(a.Id));
+        Application__c after = [SELECT Iffy_List_Changed_Date__c FROM Application__c WHERE Id = :a.Id];
+        System.assertEquals(Date.newInstance(2026, 11, 3), after.Iffy_List_Changed_Date__c, 'the earlier stamp is put back');
+        System.assertEquals('Voided', [SELECT dfsle__Status__c FROM dfsle__EnvelopeStatus__c].dfsle__Status__c);
+        // an Application gets other Tasks of its own automation
+        System.assert([SELECT Description FROM Task WHERE WhatId = :a.Id AND Subject = 'DocuSign voided'].Description.contains('Sent for eSignature -> Iffy List'));
+    }
+
+    @IsTest
+    static void applicationWithNoHistoryGoesBackToQcApproved() {
+        Application__c a = app(OUT);
+        insert row(a.Id, ONE, 'Delivered');
+        fake(new Map<String, String>{ ONE => 'Delivered' });
+        XpDocuSignVoid.Result r = run(a.Id, 'Correction', 'QC Approved');
+        System.assertEquals('QC Approved', appStatus(a.Id));
+        Application__c after = [SELECT QC_Approved_Changed_Date__c, QC_Approved_Changed_User__c FROM Application__c WHERE Id = :a.Id];
+        System.assertEquals(Date.newInstance(2026, 11, 2), after.QC_Approved_Changed_Date__c);
+        System.assertEquals(UserInfo.getUserId(), after.QC_Approved_Changed_User__c);
+    }
+
+    @IsTest
+    static void applicationCanGoToPendingClient() {
+        Application__c a = app(OUT);
+        insert row(a.Id, ONE, 'Sent');
+        fake(new Map<String, String>{ ONE => 'Sent' });
+        run(a.Id, 'Correction', 'Pending Client');
+        System.assertEquals('Pending Client', appStatus(a.Id));
+    }
+
+    @IsTest
+    static void applicationNeverFlippedByABrokenWriteBackStaysPut() {
+        // sent by a user whose DocuSign write-back is broken: the Application never left QC Approved
+        Application__c a = app('QC Approved');
+        insert row(a.Id, ONE, 'sent');
+        fake(new Map<String, String>{ ONE => 'Sent' });
+        XpDocuSignVoid.Result r = run(a.Id, 'Correction', 'QC Approved');
+        System.assertEquals(1, r.voided);
+        System.assertEquals('QC Approved', appStatus(a.Id));
+        System.assertEquals('Voided', [SELECT dfsle__Status__c FROM dfsle__EnvelopeStatus__c].dfsle__Status__c);
+    }
+
+    @IsTest
+    static void applicationOnlyTakesTheStatusesOffered() {
+        Application__c a = app(OUT);
+        insert row(a.Id, ONE, 'Sent');
+        fake(new Map<String, String>{ ONE => 'Sent' });
+        XpDocuSignVoid.statusBeforeSendingForTest = 'Iffy List';
+        try {
+            XpDocuSignVoid.finish(a.Id, new List<String>{ ONE }, 'Correction', 'REPEAT(edits)', OUT);
+            System.assert(false, 'REPEAT(edits) was not offered');
+        } catch (AuraHandledException expected) {
+            System.assertEquals(OUT, appStatus(a.Id));
+        }
+    }
+
+    @IsTest
+    static void onlyClaimsAndApplications() {
+        Account acc = TestDataFactory.createAccount(true);
+        try {
+            XpDocuSignVoid.load(acc.Id);
+            System.assert(false, 'an Account has no Void DocuSign');
+        } catch (AuraHandledException expected) {
+            System.assert(true);
+        }
+    }
+
     @IsTest
     static void theLiveDocuSignIsAskedForReal() {
         Basic__c claim = claimOut();

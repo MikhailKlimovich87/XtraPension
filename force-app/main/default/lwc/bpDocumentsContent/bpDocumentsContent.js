@@ -16,10 +16,14 @@ import getContentDocuments from '@salesforce/apex/BP_DocumentsContentController.
 // preferiu as abas à lista só). A aba vem do typeGroup do Apex (BP_DocumentsContentController, sem mudança); arquivo que o
 // Apex não reconhece (typeGroup vazio) continua fora. A aba que abre segue o estágio; se ela estiver vazia, abre a
 // primeira que tem arquivo. Clicar numa aba vale até recarregar a página.
+// QC call 26/11/2026 (John): "Stage 1 (Post)", "DocuSign", "Stage 2 (to DWP)", e embaixo do Stage 2 o que vai junto
+// ao DWP. As abas são do próprio card (não lightning-tabset): na coluna estreita os 3 nomes cabem ou quebram a linha,
+// em vez de irem para um "More".
 const TABS = [
-    { value: 'BigEnvelope', label: 'Stage 1', hint: 'Big Envelope: the wet-signature pack the printer posts to the client.', titles: ['Pink Page', 'Yellow Page', 'DWP Authority', 'IPCBR1 Wet', 'IPC1394 Wet', 'Payment Notes', 'Stage 1 ZIP (wet-signature pack)'] },
+    { value: 'BigEnvelope', label: 'Stage 1 (Post)', hint: 'Big Envelope: the wet-signature pack the printer posts to the client.', titles: ['Pink Page', 'Yellow Page', 'DWP Authority', 'IPCBR1 Wet', 'IPC1394 Wet', 'Payment Notes', 'Stage 1 ZIP (wet-signature pack)'] },
     { value: 'DocuSign', label: 'DocuSign', hint: 'What the client signs in DocuSign.', titles: ['Client Summary', 'DD Mandate'] },
-    { value: 'FullForms', label: 'Stage 2', hint: 'Full forms: what the printer posts to the DWP.', titles: ['IPCBR1 Full Form', 'IPC1394 Full Form', 'Stage 2 ZIP (Big Envelope)'] }
+    { value: 'FullForms', label: 'Stage 2 (to DWP)', hint: 'Full forms: what the printer posts to the DWP.', titles: ['IPCBR1 Full Form', 'IPC1394 Full Form', 'Stage 2 ZIP (Big Envelope)'],
+        footnote: 'Goes to DWP with: the Letter of Authority, the 2 wet-signature pages and the certified copies the client posts back.' }
 ];
 // Nome curto na tela: a aba já diz o estágio.
 const SHORT = { 'Stage 1 ZIP (wet-signature pack)': 'Stage 1 ZIP', 'Stage 2 ZIP (Big Envelope)': 'Stage 2 ZIP' };
@@ -100,15 +104,26 @@ export default class DocumentsContent extends NavigationMixin(LightningElement) 
     }
 
     get tabs() {
-        return TABS.map(t => {
+        const all = TABS.map(t => {
             const docs = docsOf(this.latestDocs, t).map(d => ({ ...d, ...this.br1Note(d.title) }));
             return { ...t, docs, isEmpty: this.loaded && !this.error && docs.length === 0 };
         });
+        const active = this.pickActive(all);
+        return all.map(t => ({
+            ...t,
+            active: t.value === active,
+            selected: t.value === active ? 'true' : 'false',
+            navClass: t.value === active ? 'tab active' : 'tab',
+            tabIndex: t.value === active ? '0' : '-1'
+        }));
     }
 
-    get activeTab() {
+    get current() {
+        return this.tabs.find(t => t.active);
+    }
+
+    pickActive(tabs) {
         if (this.picked) return this.picked;
-        const tabs = this.tabs;
         const byStage = STAGE_TAB[this.status] || (this.status ? 'FullForms' : 'BigEnvelope');
         const tab = tabs.find(t => t.value === byStage);
         if (tab && tab.docs.length) return byStage;
@@ -116,9 +131,24 @@ export default class DocumentsContent extends NavigationMixin(LightningElement) 
         return first ? first.value : byStage;
     }
 
-    handleTabActive(event) {
-        // o tabset também avisa quando a aba muda pelo estágio; só guarda o que foi clique de verdade
-        if (event.target.value !== this.activeTab) this.picked = event.target.value;
+    // Clique numa aba: vale até recarregar a página
+    pickTab(event) {
+        this.picked = event.currentTarget.dataset.value;
+    }
+
+    // Setas esquerda/direita andam entre as abas, como no tabset do Salesforce
+    tabKey(event) {
+        if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+        const values = TABS.map(t => t.value);
+        const now = values.indexOf(this.current ? this.current.value : values[0]);
+        const next = values[(now + (event.key === 'ArrowRight' ? 1 : values.length - 1)) % values.length];
+        this.picked = next;
+        event.preventDefault();
+        // eslint-disable-next-line @lwc/lwc/no-async-operation
+        requestAnimationFrame(() => {
+            const button = this.template.querySelector(`button[data-value="${next}"]`);
+            if (button) button.focus();
+        });
     }
 
     @api async handleDocuments() {

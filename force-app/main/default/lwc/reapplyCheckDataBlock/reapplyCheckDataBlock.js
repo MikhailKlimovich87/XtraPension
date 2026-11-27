@@ -5,7 +5,7 @@ import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 const OPEN_STAGES = ['Posted', 'HMRC Reply 1', 'Pending Info', 'HMRC Appeal', 'HMRC Reply 2'];
 
 const AGENT_DETAILS =
-    'JGBA Ltd, Suite 2/11 Pure Offices, 1 Ainslie Road, Hillington, Glasgow G52 4RU - Tel 0141 301 1480 (Previous address Suite 1/31 Pure Offices)';
+    'JGBA Ltd, Suite 2/11 Pure Offices, 1 Ainslie Road, Hillington, Glasgow G52 4RU - Tel 0141 301 1480 - LARN 000 3159 (Previous address Suite 1/31 Pure Offices)';
 
 // R08694, A08694, 08694 and 8694 all point to the same reapply
 export const numberKey = value => (value || '').trim().replace(/^[A-Za-z]+/, '').replace(/^0+/, '');

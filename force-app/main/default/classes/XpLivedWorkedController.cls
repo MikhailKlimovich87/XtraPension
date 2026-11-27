@@ -8,6 +8,8 @@
  *   - de Signed - Waiting Docs at WDM em diante, só leitura (mudança vai para o IPC por carta).
  * Depois de gravar com o pacote já gerado (Form completed a QC Approved), põe na fila o
  * BP_RegeneratePackQueueable: mudança nos filhos não dispara nada hoje.
+ * 26/11/2026 (QC call, John: "Birth to UK, UK to current"): "Add the years before the UK" grava em um clique a linha
+ * do país do nascimento até a ida ao UK (XpPreUkCountry), quando nenhuma linha começa antes do UK.
  */
 public with sharing class XpLivedWorkedController {
 
@@ -58,6 +60,8 @@ public with sharing class XpLivedWorkedController {
         @AuraEnabled public Boolean regenerates;
         @AuraEnabled public Id ipcbr1Id;
         @AuraEnabled public String today;
+        /** The years before the UK, when no row of the client's starts before it (null otherwise). */
+        @AuraEnabled public XpPreUkCountry.Suggestion preUk;
     }
 
     public class Check {
@@ -105,6 +109,7 @@ public with sharing class XpLivedWorkedController {
             d.clientCanEdit = CLIENT_FORM_OPEN.contains(b.Status__c);
             d.regenerates = REGENERATE.contains(b.Status__c);
             d.ipcbr1Id = latestIpcbr1(claimId);
+            d.preUk = XpPreUkCountry.suggest(b, d.countries);
             return d;
         } catch (AuraHandledException e) {
             throw e;
@@ -131,7 +136,7 @@ public with sharing class XpLivedWorkedController {
                    Claimant_ever_Lived_UK__c, Claimant_lived_UK_From__c, Claimant_lived_UK_to__c, Approx_Years_in_UK__c,
                    Claimant_Ever_Worked_UK__c, Claimant_worked_UK_From__c, Claimant_worked_UK_To__c,
                    Partner_Ever_Lived_UK__c, Partner_Ever_Worked_UK__c, Partner_Left_UK__c, Partner_Towns_Lived__c,
-                   Claimant_Minded_Kids__c, Current_Address_Abroad_Country_Name__c,
+                   Claimant_Minded_Kids__c, Current_Address_Abroad_Country_Name__c, Current_Address_Abroad_Country__c, Claimant_nationality__c,
                    (SELECT Id, Name, Address1__c, Address2__c, City__c, Postcode__c, Country__c, Country_Type__c, From_Date__c, To_Date__c,
                            Is_Addresses__c, Is_Partner__c, isFullForm__c, Verification_Status__c, Address_Validated__c
                       FROM Claimant_Companies__r ORDER BY From_Date__c ASC NULLS LAST, CreatedDate ASC),
@@ -212,6 +217,28 @@ public with sharing class XpLivedWorkedController {
         r.rowId = toSave.Id;
         r.regenerating = regenerate(claim);
         return r;
+    }
+
+    /**
+     * One click: the client's country row from the date of birth to the date they went to the UK, with the number of
+     * that country's row (XpPreUkCountry). Saved like any row of the card (same lock, same pack rebuild), edited after
+     * like any row. Refused when a row already starts before the UK or the country is not known (the card then opens
+     * the add form with the dates in).
+     */
+    @AuraEnabled
+    public static SaveResult addPreUkRow(Id claimId) {
+        guard(claimId);
+        Basic__c b = load(claimId);
+        XpPreUkCountry.Suggestion s = XpPreUkCountry.suggest(b, b.ClaimantCountrieslived__r);
+        if (s == null) throw fail('Nothing to add: a country already starts before the UK, or the date of birth or the UK dates are missing. Refresh the page.');
+        if (s.countryCode == null) throw fail('The country is not known: add it with + Add.');
+        return saveRow(claimId, 'country', null, new Map<String, Object>{
+            'Country_Type__c' => s.countryCode,
+            'From_date__c' => s.fromDate,
+            'To_Date__c' => s.toDate,
+            'Is_Live_Here_Now__c' => false,
+            'Social_Security_Number__c' => s.socialSecurityNumber
+        });
     }
 
     @AuraEnabled

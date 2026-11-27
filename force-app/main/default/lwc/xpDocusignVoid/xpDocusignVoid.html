@@ -9,31 +9,27 @@
         </template>
 
         <template lwc:if={nothingWaiting}>
-            <p>No envelope of this claim is waiting for signature, so there is nothing to void.</p>
+            <p>No envelope is waiting for signature here, so there is nothing to void.</p>
         </template>
 
         <template lwc:if={hasEnvelopes}>
-            <p class="slds-m-bottom_small">
-                <template lwc:if={several}>These envelopes are</template>
-                <template lwc:else>This envelope is</template>
-                waiting for the client's signature. Voiding cancels it in DocuSign: the client can no longer sign it and
-                gets an e-mail from DocuSign with the reason below.
-            </p>
+            <p class="slds-m-bottom_small">{intro}</p>
             <ul class="slds-list_dotted slds-m-bottom_medium">
                 <template for:each={envelopes} for:item="e">
                     <li key={e.docuSignId}>{e.subject} - sent {e.when} by {e.who} ({e.status})</li>
                 </template>
             </ul>
-            <template lwc:if={notOut}>
-                <p class="slds-m-bottom_small slds-text-color_weak">The claim is not in "Sent for eSignature": its status will not change.</p>
-            </template>
-
             <lightning-textarea label="Reason (DocuSign sends it to the client)" value={reason} max-length="200" required
                 onchange={handleReason}></lightning-textarea>
             <p class="slds-text-body_small slds-text-color_weak slds-m-bottom_medium">{left} characters left</p>
 
-            <lightning-radio-group label="After the void, the claim goes to" options={afterOptions} value={afterStatus}
-                onchange={handleAfter} type="radio"></lightning-radio-group>
+            <template lwc:if={notOut}>
+                <p class="slds-text-color_weak">It stays in {state.claimStatus}: after the void, press DocuSign to send a new one.</p>
+            </template>
+            <template lwc:else>
+                <lightning-radio-group label="After the void, it goes to" options={afterOptions} value={afterStatus}
+                    onchange={handleAfter} type="radio"></lightning-radio-group>
+            </template>
 
             <template lwc:if={hasFailed}>
                 <div class="slds-box slds-theme_shade slds-m-top_medium">

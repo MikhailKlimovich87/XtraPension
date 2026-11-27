@@ -37,7 +37,7 @@ public with sharing class BP_RequestWrappers {
     // sends them, so an older form build (that does not send them) never blanks what the Short Form or the Claim page set.
     public static final List<String> CALL_1111B_KEYS = new List<String>{
         'hasNinoValue', 'previousMarriageEnded', 'dateOfRemarriage', 'currentSpouseFirstName', 'currentSpouseLastName',
-        'currentSpouseDob', 'currentSpouseNino', 'marriageNotes', 'addressUnknown'
+        'currentSpouseDob', 'currentSpouseNino', 'marriageNotes', 'addressUnknown', 'transitNumber'
     };
 
     /** The keys of application.<section> that came with a value ("" included); absent or null = not sent. */
@@ -1014,6 +1014,8 @@ public with sharing class BP_RequestWrappers {
         public String previousMarriageEnded;
         public String dateOfRemarriage;
         public String marriageNotes;
+        // Canada (25/11/2026): the bank's 5-digit transit number. Null when the form does not send it.
+        public String transitNumber;
         //public Boolean verifiedReference;
         //public Boolean verificationDetails;
       
@@ -1051,6 +1053,7 @@ public with sharing class BP_RequestWrappers {
             this.previousMarriageEnded = wrapper.previousMarriageEnded;
             this.dateOfRemarriage = wrapper.dateOfRemarriage;
             this.marriageNotes = wrapper.marriageNotes;
+            this.transitNumber = wrapper.transitNumber;
         }
 
         public ClientWrapper() {

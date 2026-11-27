@@ -155,8 +155,15 @@
                                  is printed before the bank details are known, so the client writes it in -->
                             <apex:outputPanel layout="none" rendered="{!client.Current_Address_Abroad_Country_Name__c == 'Canada'}">
                                 <br/>On the one with box 21,
-                                <span style="font-weight:bold;">write your bank's 5-digit TRANSIT NUMBER</span>
-                                (it is on your cheques)
+                                <!-- 25/11/2026: the Short Form asks the transit number; when it was given, it is printed in box 21 -->
+                                <apex:outputPanel layout="none" rendered="{!ISBLANK(shortFormTransit)}">
+                                    <span style="font-weight:bold;">write your bank's 5-digit TRANSIT NUMBER</span>
+                                    (it is on your cheques)
+                                </apex:outputPanel>
+                                <apex:outputPanel layout="none" rendered="{!NOT(ISBLANK(shortFormTransit))}">
+                                    <span style="font-weight:bold;">check your bank's TRANSIT NUMBER is {!shortFormTransit}</span>
+                                    <br/>(if it is not, cross it out and write the right one)
+                                </apex:outputPanel>
                             </apex:outputPanel>
                         </td>
                     </tr>

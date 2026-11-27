@@ -1,30 +1,43 @@
 /**
- * "Void DocuSign" on the Claim (Fernando, 24/11/2026): cancel the envelope that is out for signature from inside
- * Salesforce, to correct something and send a new one. Before, the DocuSign action only said "Void it in DocuSign".
+ * "Void DocuSign" on the Claim (Basic__c, 24/11/2026) and on the Sales Application (Application__c, 25/11/2026),
+ * Fernando: cancel the envelope that is out for signature from inside Salesforce, to correct something and send a new one.
  *
  * The dialog (LWC xpDocusignVoid) calls, each in its own transaction:
  *   voidOne() once per envelope still waiting: asks DocuSign to void it. Nothing of ours is saved there, because the
  *            DocuSign package saves its own records inside that call (and may even throw after DocuSign voided:
  *            "INVALID_ID_FIELD" on a dfsle__RecipientStatus__c, seen on the first real void, 24/11/2026 10:42 UTC);
  *   finish() at the end: reads from DocuSign what is really voided (callout first), then
- *            - moves the claim to the status picked in the dialog, when it was "Sent for eSignature" and no envelope is
- *              left waiting: QC Approved (fix it and press DocuSign again; that action shows only there) or Pending
- *              Client (back to the validation agent). A void written back by DocuSign in between has already moved it
- *              to Pending Client (BP_DocuSignEnvelopes): that counts as still "Sent for eSignature" here;
+ *            - moves the record to the status picked in the dialog, when it was "Sent for eSignature" and no envelope is
+ *              left waiting (see Target below for what each object offers);
  *            - marks those envelope rows Voided with the reason, without waiting for DocuSign's write-back, which for
  *              some senders never comes (envelopes sent as John Ring since 29/10/2026);
- *            - logs a completed Task on the claim: who voided, when, why.
+ *            - logs a completed Task on the record: who voided, when, why.
  * DocuSign e-mails the reason to the client with the void notice.
  *
+ * Claim: QC Approved (fix it and press DocuSign again; that action shows only there) or Pending Client (back to the
+ *   validation agent, what DocuSign's own void does via BP_DocuSignEnvelopes; a write-back that got there first counts as
+ *   still "Sent for eSignature").
+ * Application: back to the status it had before "Sent for eSignature" (field history: QC Approved, Iffy List or
+ *   REPEAT(edits); QC Approved when unknown), where the DocuSign action is, or Pending Client. Nothing in Sales moves an
+ *   Application off "Sent for eSignature" on a void (the team did it by hand, 10 times in the 30 days to 25/11/2026).
+ *   Going back re-stamps "<status> Changed Date / User" (ApplicationTriggerHandler) with whoever voided: the earlier
+ *   stamp is put back, so the void does not change who approved it.
+ *
  * An envelope DocuSign refuses to void (typically: already signed, the signature just never came back to Salesforce)
- * stays as it is and the claim does not take the status picked (DocuSign's own rule may still apply to the ones voided).
+ * stays as it is and the record does not take the status picked.
  */
 public with sharing class XpDocuSignVoid {
 
     public static final String OUT_FOR_SIGNATURE = 'Sent for eSignature';
     public static final String QC_APPROVED = 'QC Approved';
     public static final String PENDING_CLIENT = 'Pending Client';
-    public static final Set<String> AFTER_STATUSES = new Set<String>{ QC_APPROVED, PENDING_CLIENT };
+    // Where an Application can go back to (the statuses the DocuSign action is sent from), with their stamp fields
+    @TestVisible
+    private static final Map<String, List<String>> APPLICATION_BACK = new Map<String, List<String>>{
+        'QC Approved' => new List<String>{ 'QC_Approved_Changed_Date__c', 'QC_Approved_Changed_User__c' },
+        'Iffy List' => new List<String>{ 'Iffy_List_Changed_Date__c', 'Iffy_List_Changed_User__c' },
+        'REPEAT(edits)' => new List<String>{ 'Repeat_Change_Date__c', 'REPEAT_edits_Changed_User__c' }
+    };
     // DocuSign keeps at most 200 characters of a void reason
     public static final Integer REASON_MAX = 200;
     private static final Set<String> WAITING = new Set<String>{ 'created', 'sent', 'delivered' };
@@ -32,7 +45,7 @@ public with sharing class XpDocuSignVoid {
     public interface DocuSign {
         void voidEnvelope(String docuSignId, String reason);
         /** docuSignId (lower case) => status, as DocuSign has it now */
-        Map<String, String> statuses(Id claimId);
+        Map<String, String> statuses(Id recordId);
     }
 
     private class LiveDocuSign implements DocuSign {
@@ -42,9 +55,9 @@ public with sharing class XpDocuSignVoid {
                 throw new VoidException('DocuSign did not confirm the void.');
             }
         }
-        public Map<String, String> statuses(Id claimId) {
+        public Map<String, String> statuses(Id recordId) {
             Map<String, String> out = new Map<String, String>();
-            for (dfsle.Envelope.Status s : dfsle.StatusService.getStatus(new Set<Id>{ claimId }, 20)) {
+            for (dfsle.Envelope.Status s : dfsle.StatusService.getStatus(new Set<Id>{ recordId }, 20)) {
                 out.put(String.valueOf(s.docuSignId).toLowerCase(), s.status);
             }
             return out;
@@ -55,6 +68,9 @@ public with sharing class XpDocuSignVoid {
 
     @TestVisible
     private static DocuSign docuSign = new LiveDocuSign();
+    // Field history is not written in tests: the status an Application had before "Sent for eSignature"
+    @TestVisible
+    private static String statusBeforeSendingForTest;
 
     public class Envelope {
         @AuraEnabled public String docuSignId;
@@ -64,10 +80,21 @@ public with sharing class XpDocuSignVoid {
         @AuraEnabled public String subject;
     }
 
+    public class Option {
+        @AuraEnabled public String label;
+        @AuraEnabled public String value;
+        Option(String value, String label) {
+            this.value = value;
+            this.label = label;
+        }
+    }
+
     public class State {
         @AuraEnabled public String claimName;
         @AuraEnabled public String claimStatus;
         @AuraEnabled public List<Envelope> envelopes = new List<Envelope>();
+        @AuraEnabled public List<Option> afterOptions = new List<Option>();
+        @AuraEnabled public String defaultAfter;
     }
 
     public class Result {
@@ -78,30 +105,32 @@ public with sharing class XpDocuSignVoid {
         @AuraEnabled public String note;
     }
 
-    /** The claim and its envelopes waiting for signature. */
+    /** The record and its envelopes waiting for signature. */
     @AuraEnabled
     public static State load(Id claimId) {
-        Basic__c claim = claim(claimId);
+        SObject rec = record(claimId);
         State state = new State();
-        state.claimName = claim.Name;
-        state.claimStatus = claim.Status__c;
+        state.claimName = (String) rec.get('Name');
+        state.claimStatus = (String) rec.get('Status__c');
         for (dfsle__EnvelopeStatus__c row : new Rows().of(claimId)) {
             if (isWaiting(row.dfsle__Status__c)) state.envelopes.add(envelope(row));
         }
+        state.afterOptions = options(claimId);
+        state.defaultAfter = state.afterOptions[0].value;
         return state;
     }
 
-    /** Asks DocuSign to void one envelope of the claim. null when DocuSign took it, else what it said. */
+    /** Asks DocuSign to void one envelope of the record. null when DocuSign took it, else what it said. */
     @AuraEnabled
     public static String voidOne(Id claimId, String docuSignId, String reason) {
         String why = checkedReason(reason);
-        claim(claimId);
+        record(claimId);
         Boolean found = false;
         for (dfsle__EnvelopeStatus__c row : new Rows().of(claimId)) {
             found = found || (row.dfsle__DocuSignId__c == docuSignId && isWaiting(row.dfsle__Status__c));
         }
         if (!found) {
-            throw new AuraHandledException('That envelope is not waiting for signature on this claim.');
+            throw new AuraHandledException('That envelope is not waiting for signature on this record.');
         }
         try {
             docuSign.voidEnvelope(docuSignId, why);
@@ -111,14 +140,20 @@ public with sharing class XpDocuSignVoid {
         }
     }
 
-    /** After voidOne: what DocuSign really voided, then the claim, the envelope rows and the Task. */
+    /** After voidOne: what DocuSign really voided, then the record, the envelope rows and the Task. */
     @AuraEnabled
     public static Result finish(Id claimId, List<String> docuSignIds, String reason, String afterStatus, String startStatus) {
         String why = checkedReason(reason);
-        if (!AFTER_STATUSES.contains(afterStatus)) {
-            throw new AuraHandledException('Pick where the claim goes after the void: QC Approved or Pending Client.');
+        Boolean allowed = false;
+        for (Option o : options(claimId)) {
+            allowed = allowed || o.value == afterStatus;
         }
-        Basic__c claim = claim(claimId);
+        if (!allowed) {
+            throw new AuraHandledException('Pick where it goes after the void.');
+        }
+        SObject rec = record(claimId);
+        String status = (String) rec.get('Status__c');
+        Boolean isClaim = claimId.getSobjectType() == Basic__c.SObjectType;
         Set<String> tried = new Set<String>();
         for (String id : docuSignIds == null ? new List<String>() : docuSignIds) {
             if (String.isNotBlank(id)) tried.add(id.toLowerCase());
@@ -149,19 +184,20 @@ public with sharing class XpDocuSignVoid {
             }
         }
         result.voided = voided.size();
-        result.claimStatus = claim.Status__c;
+        result.claimStatus = status;
         if (voided.isEmpty()) {
             return result;
         }
 
-        // 2. the claim, before the rows: once it has left "Sent for eSignature" the envelope trigger leaves it alone.
-        // Pending Client too when the dialog opened on "Sent for eSignature": DocuSign's write-back got there first.
-        Boolean wasOut = claim.Status__c == OUT_FOR_SIGNATURE
-            || (startStatus == OUT_FOR_SIGNATURE && claim.Status__c == PENDING_CLIENT);
+        // 2. the record, before the envelope rows: once a claim has left "Sent for eSignature" the envelope trigger
+        // leaves it alone. A claim already in Pending Client when the dialog opened on "Sent for eSignature": DocuSign's
+        // write-back got there first.
+        Boolean wasOut = status == OUT_FOR_SIGNATURE
+            || (isClaim && startStatus == OUT_FOR_SIGNATURE && status == PENDING_CLIENT);
         // every envelope tried was voided (one DocuSign refused may be signed) and none is left waiting
         Boolean clean = voided.size() == triedHere && result.stillWaiting.isEmpty();
-        if (clean && wasOut && claim.Status__c != afterStatus) {
-            new Rows().save(new List<SObject>{ new Basic__c(Id = claim.Id, Status__c = afterStatus) });
+        if (clean && wasOut && status != afterStatus) {
+            moveTo(claimId, afterStatus);
         }
 
         // 3. the envelope rows, without waiting for DocuSign's write-back
@@ -173,22 +209,79 @@ public with sharing class XpDocuSignVoid {
                 dfsle__LastStatusUpdate__c = Datetime.now()));
         }
         new Rows().save(updates);
-        result.claimStatus = claim(claimId).Status__c;
+        result.claimStatus = (String) record(claimId).get('Status__c');
 
-        // 4. who, when, why
-        new Rows().add(new Task(
-            WhatId = claim.Id,
-            OwnerId = UserInfo.getUserId(),
-            Subject = 'DocuSign voided',
-            Status = 'Completed',
-            ActivityDate = Date.today(),
-            Description = 'Voided by ' + UserInfo.getName() + '.\nReason sent to the client: ' + why
-                + '\nEnvelope(s): ' + String.join(ids, ', ')
-                + '\nClaim: ' + (startStatus == null ? claim.Status__c : startStatus) + ' -> ' + result.claimStatus
-                + (clean ? '' : '\nNot voided: ' + (triedHere - voided.size()) + ' refused by DocuSign (maybe already signed), '
-                    + result.stillWaiting.size() + ' still waiting. The claim did not take the status picked.')
-        ));
+        // 4. who, when, why (a failure here must not undo what DocuSign already did)
+        try {
+            new Rows().add(new Task(
+                WhatId = claimId,
+                OwnerId = UserInfo.getUserId(),
+                Subject = 'DocuSign voided',
+                Status = 'Completed',
+                ActivityDate = Date.today(),
+                Description = 'Voided by ' + UserInfo.getName() + '.\nReason sent to the client: ' + why
+                    + '\nEnvelope(s): ' + String.join(ids, ', ')
+                    + '\nStatus: ' + (startStatus == null ? status : startStatus) + ' -> ' + result.claimStatus
+                    + (clean ? '' : '\nNot voided: ' + (triedHere - voided.size()) + ' refused by DocuSign (maybe already signed), '
+                        + result.stillWaiting.size() + ' still waiting. The status picked was not applied.')
+            ));
+        } catch (Exception ex) {
+            result.note = 'Voided, but the Task could not be saved: ' + ex.getMessage();
+        }
         return result;
+    }
+
+    /** Where the record can go after the void; the first is the default. */
+    private static List<Option> options(Id recordId) {
+        if (recordId.getSobjectType() == Basic__c.SObjectType) {
+            return new List<Option>{
+                new Option(QC_APPROVED, 'QC Approved - fix it and send a new DocuSign'),
+                new Option(PENDING_CLIENT, 'Pending Client - back to the validation agent')
+            };
+        }
+        String back = statusBeforeSending(recordId);
+        if (!APPLICATION_BACK.containsKey(back)) back = QC_APPROVED;
+        return new List<Option>{
+            new Option(back, back + ' - where it was: fix it and send a new DocuSign'),
+            new Option(PENDING_CLIENT, 'Pending Client - back to the agent')
+        };
+    }
+
+    // Application: the status before the last move to "Sent for eSignature" (dynamic: field history may be off in an org)
+    private static String statusBeforeSending(Id appId) {
+        if (Test.isRunningTest()) return statusBeforeSendingForTest;
+        try {
+            String parent = String.valueOf(appId);
+            for (SObject h : Database.query('SELECT OldValue, NewValue FROM Application__History WHERE ParentId = :parent'
+                    + ' AND Field = \'Status__c\' ORDER BY CreatedDate DESC LIMIT 50')) {
+                if (String.valueOf(h.get('NewValue')) == OUT_FOR_SIGNATURE) return String.valueOf(h.get('OldValue'));
+            }
+        } catch (Exception ignored) {
+            System.debug(LoggingLevel.WARN, 'No status history for ' + appId + ': ' + ignored.getMessage());
+        }
+        return null;
+    }
+
+    private static void moveTo(Id recordId, String status) {
+        SObject move = recordId.getSobjectType().newSObject(recordId);
+        move.put('Status__c', status);
+        List<String> stamps = recordId.getSobjectType() == Application__c.SObjectType ? APPLICATION_BACK.get(status) : null;
+        if (stamps == null) {
+            new Rows().save(new List<SObject>{ move });
+            return;
+        }
+        // the stamps of that status as they were, to put back after the trigger re-stamps them
+        SObject before = Database.query('SELECT ' + String.join(stamps, ', ') + ' FROM Application__c WHERE Id = :recordId');
+        new Rows().save(new List<SObject>{ move });
+        SObject restore = recordId.getSobjectType().newSObject(recordId);
+        Boolean restoring = false;
+        for (String f : stamps) {
+            if (before.get(f) != null) {
+                restore.put(f, before.get(f));
+                restoring = true;
+            }
+        }
+        if (restoring) new Rows().save(new List<SObject>{ restore });
     }
 
     private static String checkedReason(String reason) {
@@ -206,13 +299,20 @@ public with sharing class XpDocuSignVoid {
         return status != null && WAITING.contains(status.toLowerCase());
     }
 
-    private static Basic__c claim(Id claimId) {
-        // with sharing: only a claim this user can see
-        List<Basic__c> claims = [SELECT Id, Name, Status__c FROM Basic__c WHERE Id = :claimId LIMIT 1];
-        if (claims.isEmpty()) {
-            throw new AuraHandledException('Claim not found.');
+    private static SObject record(Id recordId) {
+        // with sharing: only a record this user can see
+        List<SObject> found;
+        if (recordId.getSobjectType() == Basic__c.SObjectType) {
+            found = [SELECT Id, Name, Status__c FROM Basic__c WHERE Id = :recordId LIMIT 1];
+        } else if (recordId.getSobjectType() == Application__c.SObjectType) {
+            found = [SELECT Id, Name, Status__c FROM Application__c WHERE Id = :recordId LIMIT 1];
+        } else {
+            throw new AuraHandledException('Void DocuSign works on a Claim or an Application.');
         }
-        return claims[0];
+        if (found.isEmpty()) {
+            throw new AuraHandledException('Record not found.');
+        }
+        return found[0];
     }
 
     private static Envelope envelope(dfsle__EnvelopeStatus__c row) {
@@ -227,11 +327,11 @@ public with sharing class XpDocuSignVoid {
 
     // The envelope rows belong to whoever sent them, and an agent may void a colleague's envelope
     private without sharing class Rows {
-        List<dfsle__EnvelopeStatus__c> of(Id claimId) {
+        List<dfsle__EnvelopeStatus__c> of(Id recordId) {
             return [
                 SELECT Id, dfsle__DocuSignId__c, dfsle__Status__c, dfsle__Sent__c, dfsle__SenderName__c, dfsle__EmailSubject__c
                 FROM dfsle__EnvelopeStatus__c
-                WHERE dfsle__SourceId__c = :String.valueOf(claimId) AND dfsle__DocuSignId__c != null
+                WHERE dfsle__SourceId__c = :String.valueOf(recordId) AND dfsle__DocuSignId__c != null
                 ORDER BY dfsle__Sent__c DESC NULLS LAST
             ];
         }

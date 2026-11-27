@@ -192,17 +192,20 @@ private class XpClaimAuditFixesTest {
         };
         BP_BR1_Wrapper.ApplicationDataWrapper w = br1(b.Id);
         Set<String> townLines = new Set<String>{ w.q15b, w.q15c, w.q15h, w.q15i };
-        System.assert(townLines.contains('United Kingdom'), 'Q15: ' + townLines);
-        System.assert(!townLines.contains(', United Kingdom'), 'Q15: ' + townLines);
+        // since the QC call of 26/11/2026 a UK address prints no "United Kingdom" at all (XpUkAddressPrint)
+        for (String line : townLines) {
+            System.assert(line == null || (!line.contains('United Kingdom') && !line.startsWith(',')), 'Q15: ' + townLines);
+        }
+        System.assert(w.q15b == 'Flat 3' || w.q15h == 'Flat 3', 'Q15: ' + townLines);
     }
 
     @IsTest
     static void ukAddressWithATownIsPrintedAsBefore() {
-        // before and after
+        // the town, without "United Kingdom" since the QC call of 26/11/2026
         Basic__c b = newClaim(new Map<String, Object>{ 'Claimant_ever_Lived_UK__c' => true });
         insert new Claimant_Company__c(Basic__c = b.Id, Name = 'United Kingdom', Is_Addresses__c = true, Address1__c = '1 High Street',
             City__c = 'Leeds', Country__c = 'United Kingdom', Postcode__c = 'LS1 1AA');
-        System.assertEquals('Leeds, United Kingdom', br1(b.Id).q15b);
+        System.assertEquals('Leeds', br1(b.Id).q15b);
     }
 
     // ---------------------------------------------------------------- 6. B7: the bank country code on the IPC1394

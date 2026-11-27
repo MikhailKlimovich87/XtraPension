@@ -36,6 +36,7 @@ private class XpClaimAuditSummaryTest {
         return ((Map<String, Object>) row).get(name);
     }
 
+    // Stored with Country 'United Kingdom', printed without it since the QC call of 26/11/2026 (XpUkAddressPrint)
     private static Claimant_Company__c ukRow(Id claimId, String name, Boolean isPartner, Boolean isAddress, Integer fromYear) {
         return new Claimant_Company__c(Basic__c = claimId, Name = name, Is_Partner__c = isPartner, Is_Addresses__c = isAddress,
             Address1__c = name + ' Road', Address2__c = 'Unit 2', City__c = 'Leeds', Postcode__c = 'LS9 7DN', Country__c = 'United Kingdom',
@@ -86,7 +87,7 @@ private class XpClaimAuditSummaryTest {
         System.assertEquals('Earlier', cell(jobs[0], 'name'));
         System.assertEquals('Later', cell(jobs[1], 'name'));
         System.assertEquals('Undated', cell(jobs[2], 'name'));
-        System.assertEquals('Earlier Road, Unit 2, Leeds, LS9 7DN, United Kingdom', cell(jobs[0], 'address'));
+        System.assertEquals('Earlier Road, Unit 2, Leeds, LS9 7DN', cell(jobs[0], 'address'));
         System.assertEquals('1961-01-01', cell(jobs[0], 'fromDate'));
         System.assertEquals('1962-01-01', cell(jobs[0], 'toDate'));
         System.assertEquals(true, summary.get('hasUkCompanies'));
@@ -117,11 +118,11 @@ private class XpClaimAuditSummaryTest {
         System.assertEquals(1, rows(summary, 'ukEmployers').size());
         System.assertEquals('Own job', cell(rows(summary, 'ukEmployers')[0], 'name'));
         System.assertEquals(1, rows(summary, 'ukAddresses').size());
-        System.assertEquals('Own home Road, Unit 2, Leeds, LS9 7DN, United Kingdom', cell(rows(summary, 'ukAddresses')[0], 'address'));
+        System.assertEquals('Own home Road, Unit 2, Leeds, LS9 7DN', cell(rows(summary, 'ukAddresses')[0], 'address'));
         System.assertEquals(1, rows(summary, 'partnerUkEmployers').size());
         System.assertEquals('His job', cell(rows(summary, 'partnerUkEmployers')[0], 'name'));
         System.assertEquals(1, rows(summary, 'partnerUkAddresses').size());
-        System.assertEquals('His home Road, Unit 2, Leeds, LS9 7DN, United Kingdom', cell(rows(summary, 'partnerUkAddresses')[0], 'address'));
+        System.assertEquals('His home Road, Unit 2, Leeds, LS9 7DN', cell(rows(summary, 'partnerUkAddresses')[0], 'address'));
     }
 
     @IsTest

@@ -131,6 +131,11 @@ public class CustomLetterPdf {
             FROM Application__c
       		WHERE Id =: MstrId
     	];
+        // The Letter of Authority replaced the 64-8 in the pack (23/11/2026). The opening text is copied to each
+        // application when it is created, so the letter prints what is enclosed now whatever the stored copy says.
+        appObj.Freeform_RichText_Line1__c = LetterOfAuthorityPdf.coverText(appObj.Freeform_RichText_Line1__c);
+        appObj.Freeform_Text_Line1__c = LetterOfAuthorityPdf.coverText(appObj.Freeform_Text_Line1__c);
+
     	List<Employer__c> lastUkEmployer= [
       		SELECT
         		Employers_Address__Street__s,

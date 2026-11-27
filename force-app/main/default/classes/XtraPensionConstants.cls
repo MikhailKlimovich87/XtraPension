@@ -15,10 +15,10 @@ public class XtraPensionConstants {
         '</p>';
     public static final String FREEFORM_CLASS2_FIELD_DEFAULT_VALUE =
         '<p>Dear Sir / Madam</p><br>' +
-        '<p style="text-align: justify;">Please find enclosed completed CF83, 64-8 and our client\'s post-UK work abroad.<br/></p>' +
+        '<p style="text-align: justify;">Please find enclosed completed CF83, signed Letter of Authority and our client\'s post-UK work abroad.<br/></p>' +
         '<p style="text-align: justify;">Where available, we also enclose social insurance/social security etc records.<br/></p><br>' +
         '<p>Please use OUR REFERENCE of \'{!appObj.Name}\' in all correspondence.</p><br/>' +
-        '<p>We would appreciate it if you could ensure your assessment of their eligibility to pay Class 2 contributions, a statement of their National Insurance Contributions to date and the Class 2 Table of Voluntary National Insurance <b>SHORTFALL IS SENT DIRECTLY TO US</b> at "Suite 2/11, Pure Offices, 1 Ainslie Road, Hillington, Glasgow, G52 4RU" as the enclosed 64-8 authorises us to act as their agent. Our client\'s work history is below.</p>';
+        '<p>We would appreciate it if you could ensure your assessment of their eligibility to pay Class 2 contributions, a statement of their National Insurance Contributions to date and the Class 2 Table of Voluntary National Insurance <b>SHORTFALL IS SENT DIRECTLY TO US</b> at "Suite 2/11, Pure Offices, 1 Ainslie Road, Hillington, Glasgow, G52 4RU" as the enclosed Letter of Authority authorises us to act as their agent. Our client\'s work history is below.</p>';
     public static final String  NINO_INFO =
         '<div class="message-item">' +
         '<b>&#8226; National Insurance Number</b>' +
@@ -937,7 +937,7 @@ public class XtraPensionConstants {
         '<p>' +
         '<br>' +
         '</p>' +
-        '<p>A full copy of the original CF83, together with the supporting documentation and Form 64-8, is enclosed for HMRC\'s reference. This resubmission is made to ensure that the application is formally recorded and processed without further delay.</p>' +
+        '<p>A full copy of the original CF83, together with the supporting documentation and our client\'s signed agent authorisation, is enclosed for HMRC\'s reference. This resubmission is made to ensure that the application is formally recorded and processed without further delay.</p>' +
         '<p>' +
         '<br>' +
         '</p>' +
@@ -987,7 +987,7 @@ public class XtraPensionConstants {
         '<p>' +
         '<br>' +
         '</p>' +
-        '<p>A completed Form 64-8 is enclosed, authorising us to act on our client\'s behalf in this matter. We kindly request that all future correspondence be directed to our office.</p>' +
+        '<p>Our client\'s signed agent authorisation is enclosed, authorising us to act on their behalf in this matter. We kindly request that all future correspondence be directed to our office.</p>' +
         '<p>' +
         '<br>' +
         '</p>' +

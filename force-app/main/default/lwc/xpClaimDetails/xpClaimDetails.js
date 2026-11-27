@@ -22,6 +22,8 @@ const FEE_STAGES = ['Awaiting DWP Payment', 'Charge DD', 'Closed Won'];
 const isAU = (r) => r.CurrencyIsoCode === 'AUD' || r.Bank_Country_Code__c === 'AU' || r.Current_Address_Abroad_Country_Name__c === 'Australia';
 const isIE = (r) => r.Current_Address_Abroad_Country_Name__c === 'Ireland' || r.Bank_Country_Code__c === 'IE';
 const marital = (r, ...values) => values.includes(r.Claimant_marital_Status__c);
+// URL fields shown as a short link (the rest keep the lightning-output-field, which shows the whole address)
+const LINK_TEXT = { Impact_PDF__c: 'Open the Impact PDF' };
 
 // "Só aparece quando" (fora da edição). Na edição aparece tudo, para dar para preencher.
 const FIELD_RULES = {
@@ -29,6 +31,8 @@ const FIELD_RULES = {
     PPS__c: (r) => isIE(r) || filled(r.PPS__c),
     Eircode__c: (r) => isIE(r) || filled(r.Eircode__c),
     Eircode_Verified__c: (r) => isIE(r) || filled(r.Eircode_Verified__c),
+    // Impact PDF (26/11/2026): only when the client did the impact check (salesforce/claims-impact-pdf).
+    Impact_PDF__c: (r) => filled(r.Impact_PDF__c),
     Claimant_date_Of_Marriage__c: (r) => marital(r, 'Married', 'Civil Partner', 'Widowed', 'Divorced', 'Separated', 'Remarried') || filled(r.Claimant_date_Of_Marriage__c),
     // Remarried (11/11/2026 17h13): the first marriage ended in divorce or a death; a divorced client's former spouse may have died since.
     Claimant_date_Of_Divorce__c: (r) => marital(r, 'Divorced', 'Separated') || (marital(r, 'Remarried') && r.Previous_Marriage_Ended__c !== 'Widowed') || filled(r.Claimant_date_Of_Divorce__c),
@@ -325,6 +329,13 @@ export default class XpClaimDetails extends NavigationMixin(LightningElement) {
             view.label = info.label;
             view.text = v && v.value ? v.value : '';
             view.mailto = `mailto:${view.text}`;
+        } else if (LINK_TEXT[f.api]) {
+            // A short link that opens in a new tab, instead of the whole address (Impact PDF, 26/11/2026)
+            const v = this.record ? this.record.fields[f.api] : null;
+            view.link = true;
+            view.label = info.label;
+            view.href = v && typeof v.value === 'string' && /^https:\/\//.test(v.value) ? v.value : '';
+            view.linkText = LINK_TEXT[f.api];
         }
         return view;
     }

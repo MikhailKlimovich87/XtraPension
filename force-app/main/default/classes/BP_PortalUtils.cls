@@ -221,6 +221,7 @@ public with sharing class BP_PortalUtils {
                 Bank_IBAN__c,
                 Bank_Name__c,
                 Bank_Sort_Code__c,
+                Bank_Transit_Number__c,
                 Bank_Country__c,
                 Bank_Country_Code__c,
                 Bank_Post_Code__c,
@@ -388,6 +389,7 @@ public with sharing class BP_PortalUtils {
                 Bank_IBAN__c,
                 Bank_Name__c,
                 Bank_Sort_Code__c,
+                Bank_Transit_Number__c,
                 Bank_Country__c,
                 Bank_Country_Code__c,
                 Bank_Post_Code__c,
@@ -1018,6 +1020,9 @@ public with sharing class BP_PortalUtils {
         if (k.contains('previousMarriageEnded')) target.Previous_Marriage_Ended__c = marriageEndPick(c.previousMarriageEnded);
         if (k.contains('dateOfRemarriage')) target.Date_Of_Remarriage__c = dateFromString(c.dateOfRemarriage);
         if (k.contains('marriageNotes')) target.Marriage_Notes__c = c.marriageNotes;
+        // Canada (John, 25/11/2026): the client's bank transit number, so the page of DWP's Canada form signed by hand
+        // (box 21) is printed with it. The form sends it only for a client living in Canada; "" sent clears it.
+        if (k.contains('transitNumber')) target.Bank_Transit_Number__c = XpCanadaBank.transit(c.transitNumber);
         Set<String> tb = wrapper?.trackBKeys == null ? new Set<String>() : wrapper.trackBKeys;
         if (wrapper?.application?.track == 'B' && tb.contains('addressUnknown')) {
             Boolean unknown = wrapper.application.trackB?.addressUnknown == true;
@@ -1469,6 +1474,24 @@ public with sharing class BP_PortalUtils {
         }
     }
 
+    // Audit of 22/11/2026 (A10): the validation agent and "Val Form Complete?" belong to the agent form. Every save of the
+    // long form posts the agent the tab loaded, and step 1's Continue, the Save button and SEND wrote it back, on the
+    // client's form too, where nobody picks an agent: an agent changed in Salesforce while the client had the form open
+    // was put back (or cleared, when the tab had loaded none). The client's form leaves both fields as Salesforce has
+    // them; the agent form writes the agent only when it sends a name, so an agent form that sends none clears nothing.
+    public static void putValidationAgent(Basic__c target, BP_RequestWrappers.ApplicationDetailsDataWrapper wrapper) {
+        if (wrapper?.isAgentForm == true && String.isNotBlank(wrapper?.application?.agent)) {
+            target.Validation_Agent__c = wrapper.application.agent;
+        }
+    }
+
+    // Step 8's Continue and SEND: as before for the agent form (true when it sends an agent's name), never for the client's
+    public static void putValFormComplete(Basic__c target, BP_RequestWrappers.ApplicationDetailsDataWrapper wrapper) {
+        if (wrapper?.isAgentForm == true) {
+            target.Val_Form_Complete__c = String.isNotBlank(wrapper?.application?.agent);
+        }
+    }
+
     public static void reviewUpdate(List<Basic__c> apps, BP_RequestWrappers.ApplicationDetailsDataWrapper wrapper ) {
         String nextStep = BP_PortalUtils.currentStep(apps[0].Step__c, wrapper?.currentStep);
         String address1 = '';
@@ -1493,7 +1516,6 @@ public with sharing class BP_PortalUtils {
             Friend_Phone__c = wrapper?.application?.contactCommunication?.tel,
             Friend_Email__c = wrapper?.application?.contactCommunication?.email,
             Relationship__c = wrapper?.application?.contactCommunication?.relationship,
-            Validation_Agent__c = wrapper?.application?.agent,
             Claimant_address1__c = wrapper?.application?.claimant?.address1,
             Claimant_address2__c = wrapper?.application?.claimant?.address2,
             Claimant_City__c = wrapper?.application?.claimant?.city,
@@ -1578,7 +1600,6 @@ public with sharing class BP_PortalUtils {
             Bank_Country_Code__c = wrapper?.application?.bank?.country,
             Bank_Post_Code__c = wrapper?.application?.bank?.postcode,
             Bank_BIC__c = wrapper?.application?.bank?.bic,
-            Val_Form_Complete__c = String.isBlank(wrapper?.application?.agent ) ? false : true,
             Owns_This_Account__c = wrapper?.application?.bank?.ownsThisAccount,
             Notes__c = wrapper?.application?.otherInformation?.notes,
             Accountant_Address__c = wrapper?.application?.otherInformation?.accountantAddress1,
@@ -1619,6 +1640,8 @@ public with sharing class BP_PortalUtils {
         putClaimantExtras(updatedApp, wrapper?.application?.claimant);
         putWantsHelper(updatedApp, wrapper?.application?.contactCommunication);
         putCall1111b(updatedApp, wrapper);
+        putValidationAgent(updatedApp, wrapper);
+        putValFormComplete(updatedApp, wrapper);
         if(wrapper?.isAgentForm) {
             String nextStepAgent = BP_PortalUtils.currentStep(apps[0].Agent_Form_Step__c, wrapper?.currentStep);
             updatedApp.Agent_Form_Step__c = nextStep;
@@ -1813,7 +1836,6 @@ public with sharing class BP_PortalUtils {
             Friend_Phone__c = wrapper?.application?.contactCommunication?.tel,
             Friend_Email__c = wrapper?.application?.contactCommunication?.email,
             Relationship__c = wrapper?.application?.contactCommunication?.relationship,
-            Validation_Agent__c = wrapper?.application?.agent,
             Claimant_address1__c = wrapper?.application?.claimant?.address1,
             Claimant_address2__c = wrapper?.application?.claimant?.address2,
             Claimant_City__c = wrapper?.application?.claimant?.city,
@@ -1934,6 +1956,7 @@ public with sharing class BP_PortalUtils {
         putClaimantExtras(updatedApp, wrapper?.application?.claimant);
         putWantsHelper(updatedApp, wrapper?.application?.contactCommunication);
         putCall1111b(updatedApp, wrapper);
+        putValidationAgent(updatedApp, wrapper);
         // All or nothing: a list that fails to insert must not leave its old rows deleted (the form retries next minute)
         Savepoint sp = Database.setSavepoint();
         try {

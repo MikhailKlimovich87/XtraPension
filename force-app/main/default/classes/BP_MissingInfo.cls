@@ -108,6 +108,7 @@ public with sharing class BP_MissingInfo {
                    Claimant_HM_Forces__c, Claimant_HM_Forces_Service__c, Claimant_HM_Forces_Enlisted__c, Claimant_HM_Forces_Discharged__c,
                    Claimant_self_Employed_UK__c, Ever_Self_Employed_UK_after_1978__c,
                    Current_Address_Abroad_Country_Name__c, Claimant_address1__c, Claimant_City__c, Eircode__c,
+                   Current_Address_Abroad_Country__c, Claimant_nationality__c, Approx_Years_in_UK__c,
                    Friend_First_Name__c, Friend_Last_Name__c, Friend_Phone__c, Friend_Email__c, Relationship__c, CC_Helper_on_All_Comms__c, Wants_Helper__c,
                    Partner_Title__c, Partner_First_Name__c, Partner_Surname__c, Partner_DOB__c, Partner_Has_Nino__c, Partner_Nino__c,
                    Partner_Address1__c, Partner_City__c, Partner_Postcode__c, Partner_Country__c,
@@ -143,6 +144,8 @@ public with sharing class BP_MissingInfo {
     // QC training call of 23/11/2026: two slips seen on the test claim that nothing was catching. For the agent
     // only, never sent to the client, and they do not block the claim (they can be right as they are).
     // A third since 24/11/2026 (owner): Q15 of the IPCBR1 printing the husband's or wife's addresses.
+    // A fourth since 25/11/2026 (owner): postcodes that look invented (postcodeSlips).
+    // A fifth since 26/11/2026 (QC call, John: "Birth to UK, UK to current"): no country before the UK (XpPreUkCountry).
     private static void toCheck(Basic__c b, List<Item> items) {
         // 1. "Whose account: the claimant's" with another name as the holder (IPC1394 Q15)
         if (b.Owns_This_Account__c == 'Claimant' && !isBlank(b.Bank_Account_Owner_Name__c) && !isBlank(b.Last_Name__c)
@@ -183,6 +186,63 @@ public with sharing class BP_MissingInfo {
                     null, new List<String>{ 'Claimant_Companies__r' }, true));
             }
         }
+        // 4. Postcodes
+        postcodeSlips(b, items);
+        // 5. Lived in the UK and no country row of their own starts before it: the list (Q55-Q63) usually has only the
+        //    country they came back to. The Lived & Worked card adds the row in one click.
+        XpPreUkCountry.Suggestion preUk = XpPreUkCountry.suggest(b, b.ClaimantCountrieslived__r);
+        if (preUk != null) {
+            items.add(new Item(G_HISTORY, 'Ask: did they live in ' + (isBlank(preUk.countryName) ? 'their home country' : preUk.countryName)
+                + ' from birth until going to the UK? Add it in Lived & Worked (Add the years before the UK)',
+                null, new List<String>{ 'ClaimantCountrieslived__r' }, true));
+        }
+    }
+
+    // Owner's decision of 25/11/2026 (XpPostcode). A blank postcode is asked as before (the address lines), and "NA",
+    // "NOT KNOWN", "UNKNOWN" or "NONE" is accepted as before: the agents type it for an address that had no postcode.
+    // On a UK employer or UK address row a whole UK postcode is accepted, and so is its first part, the outward code
+    // alone or with the sector digit ("S35", "N7", "NW5 2"): John told the agents (training call of 20/11/2026) to type
+    // that when the whole one is not known. A slip for the agent only (never in the client's e-mail, does not block
+    // the claim):
+    //  - on every address, a value that looks invented ("XXXX", "0000", "-", ".", "FB111111");
+    //  - on a UK row, the client's or the husband's or wife's, any other text that fits none of those shapes ("F2981111").
+    // The client's home address abroad, the husband's or wife's address and the bank's are not UK rows: only an
+    // invented value is flagged there (Eircodes, Australian and Canadian codes are other shapes). Skipped where the
+    // lines above skip them: the husband's or wife's rows on a Single claim, and the husband's or wife's address when it
+    // is not known or is the client's own (the BR1 prints neither).
+    private static final String UK_POSTCODE_SLIP = 'UK postcode looks invented: ';
+    private static final String UK_POSTCODE_SLIP_END = '. Correct it, put the first part if that is all that is known, or NA';
+    private static final String POSTCODE_SLIP_END = '. Correct it, or put NA if it is not known';
+
+    private static void postcodeSlips(Basic__c b, List<Item> items) {
+        Integer position = 0;
+        for (Claimant_Company__c co : b.Claimant_Companies__r) {
+            position++;
+            Boolean partner = co.Is_Partner__c == true;
+            if (partner && isSingle(b)) continue;
+            String code = co.Postcode__c;
+            if (isBlank(code) || XpPostcode.isNotKnown(code)) continue;
+            Boolean uk = XpPostcode.isUkCountry(co.Country__c);
+            Boolean invented = XpPostcode.isInvented(code);
+            if (!invented && (!uk || XpPostcode.isFullUk(code) || XpPostcode.isUkFirstPart(code))) continue;
+            // the name history() gives the row
+            String row = co.Is_Addresses__c == true ? 'UK home address ' + position : isBlank(co.Name) ? 'UK employer ' + position : co.Name.trim();
+            String place = agentPrefix(b, partner) + row + ' "' + code.trim() + '"';
+            items.add(new Item(partner ? G_SPOUSE : G_HISTORY,
+                uk ? UK_POSTCODE_SLIP + place + UK_POSTCODE_SLIP_END : capitalise(postcodeWord(co.Country__c)) + ' looks invented: ' + place + POSTCODE_SLIP_END,
+                null, new List<String>{ 'Postcode__c' }, true));
+        }
+        inventedPostcode(items, G_YOU, b.Eircode__c, b.Current_Address_Abroad_Country_Name__c, 'home address', 'Eircode__c');
+        if (hasSpouse(b) && b.Partner_Address_Unknown__c != true && b.Partner_same_as_claimant__c != true) {
+            inventedPostcode(items, G_SPOUSE, b.Partner_Postcode__c, b.Partner_Country__c, capitalise(spouseNoun(b)) + '\'s address', 'Partner_Postcode__c');
+        }
+        inventedPostcode(items, G_BANK, b.Bank_Post_Code__c, b.Bank_Country__c, 'bank branch', 'Bank_Post_Code__c');
+    }
+
+    private static void inventedPostcode(List<Item> items, String groupKey, String code, String country, String place, String field) {
+        if (!XpPostcode.isInvented(code)) return;
+        items.add(new Item(groupKey, capitalise(postcodeWord(country)) + ' looks invented: ' + place + ' "' + code.trim() + '"' + POSTCODE_SLIP_END,
+            null, new List<String>{ field }, true));
     }
 
     // True when the holder reads as the client: the surname is there as a whole word ("O Brien" and "O'Brien" are one
@@ -290,7 +350,8 @@ public with sharing class BP_MissingInfo {
         // "Forgot" (Short Form or long form, 11/11/2026 17h13): never asked, the DWP traces it
         // Review of 24/11/2026: "no number" is no REAL number (XpClaimNino.asNino), not only a blank box: "NA" or "none"
         // with the old tick box on printed Yes with no box and nothing asked for the number
-        if (b.Claimant_hasNino__c && XpClaimNino.asNino(b.Claimant_nino__c) == null && b.Has_Nino__c != 'Forgot') {
+        // 25/11/2026: also when the picklist says "Yes" (the Claim page sets it without the old tick box)
+        if ((b.Claimant_hasNino__c == true || b.Has_Nino__c == 'Yes') && XpClaimNino.asNino(b.Claimant_nino__c) == null && b.Has_Nino__c != 'Forgot') {
             add(items, G_YOU, 'NINO',
                 'Your UK National Insurance number. It is on old UK payslips, P60s and letters from HMRC or the DWP. If you can\'t find it, tell us and we will trace it',
                 new List<String>{ 'Claimant_nino__c' });
@@ -397,7 +458,8 @@ public with sharing class BP_MissingInfo {
         }
         // Review of 24/11/2026: "no number" is no REAL number (XpClaimNino.asNino), not only a blank box: "NA" or "none"
         // with the old tick box on printed Yes with no box and nothing asked for the number
-        if (b.Partner_Has_Nino__c && XpClaimNino.asNino(b.Partner_Nino__c) == null && b.Partner_Has_Nino_values__c != 'Forgot') {
+        // 25/11/2026: also when the picklist says "Yes" (the Claim page sets it without the old tick box)
+        if ((b.Partner_Has_Nino__c == true || b.Partner_Has_Nino_values__c == 'Yes') && XpClaimNino.asNino(b.Partner_Nino__c) == null && b.Partner_Has_Nino_values__c != 'Forgot') {
             add(items, G_SPOUSE, capitalise(noun) + ': NINO', 'The UK National Insurance number of your ' + noun + ', if ' + spousePronoun(b) + ' had one',
                 new List<String>{ 'Partner_Nino__c' });
         }

@@ -71,7 +71,8 @@ private class XpQcCall2311Test {
         System.assertNotEquals(true, w.q32_no, 'Q32 does not apply to a married client');
         System.assertNotEquals(true, w.q32_yes);
         System.assertNotEquals(true, w.q33_no);
-        System.assert(w.q64.startsWith('Please note:\n\n 1 - Certified copies of ID and of marriage, divorce and death certificates, as applicable, are enclosed.'), w.q64);
+        // no "Please note:" heading since the QC call of 26/11/2026
+        System.assert(w.q64.startsWith(' 1 - Certified copies of ID and of marriage, divorce and death certificates, as applicable, are enclosed.'), w.q64);
         System.assert(w.q64.contains(' 2 - This is a first-time claim'), w.q64);
         System.assert(w.q64.contains('10 - Claimant confirms no Adult Dependency Increase'), w.q64);
         System.assert(!w.q64.contains(' 9 - Claimant confirms'), w.q64);
@@ -103,15 +104,15 @@ private class XpQcCall2311Test {
         System.assertEquals('Sligo, F91 T384', w.q54f);
         System.assert(w.q64.contains('Q54 - Additional Info'), 'the line per person stays in Other information');
 
-        // different pensions: what they have in common, the detail in Other information
-        System.assertEquals('Irish State Pension (see Q64)',
+        // different pensions: "See notes" (QC call of 26/11/2026), the detail in Other information
+        System.assertEquals('See notes',
             w.localPensionName('Irish State Pension (Contributory)', 'Irish State Pension (Non-Contributory)'));
         // a name longer than the one-line box is shortened, never cut
         System.assertEquals('Irish State Pension (Non-Contrib.)', w.localPensionName('Irish State Pension (Non-Contributory)', ''));
         System.assertEquals('Australian Age Pension (full rate)', w.forOneLineBox('Australian Age Pension (full rate)'));
-        System.assertEquals('See Other information (Q54)', w.forOneLineBox('A works pension from the council and a small one from the bank'));
+        System.assertEquals('See notes', w.forOneLineBox('A works pension from the council and a small one from the bank'));
         System.assert(w.localOffice('Canada')[0].length() <= 34, w.localOffice('Canada')[0]);
-        System.assertEquals('See Other information (Q54)', w.localPensionName('Disability Allowance', 'Irish State Pension (Contributory)'));
+        System.assertEquals('See notes', w.localPensionName('Disability Allowance', 'Irish State Pension (Contributory)'));
         System.assertEquals('Australian Age Pension (full rate)', w.localPensionName('', 'Australian Age Pension (full rate)'));
         System.assertEquals(new List<String>{ 'A', 'B' }, w.localPensions('Claimant: A\r\nWife: B'));
         System.assertEquals(null, w.localPensions('They both get an Irish pension'));
@@ -138,7 +139,7 @@ private class XpQcCall2311Test {
             'isYourPartnerCurrentlyGetPensionText__c' => 'Leo gets a private work pension from AIB (formerly Munster & Leinster Bank). No state pension'
         });
         w = br1(single.Id);
-        System.assertEquals('See Other information (Q54)', w.q54a);
+        System.assertEquals('See notes', w.q54a);
         System.assertEquals(true, w.q54b_you);
     }
 

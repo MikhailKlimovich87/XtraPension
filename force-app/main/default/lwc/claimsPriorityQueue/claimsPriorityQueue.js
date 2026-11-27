@@ -9,7 +9,7 @@ const HINTS = {
     problem: 'The big envelope or the Stage 2 pack is stuck',
     reply: 'The client wrote or rang and nobody answered yet',
     next: 'Our own next step: check the forms, QC, a claim QC sent back (Fix), DocuSign, Send to Validation, Stage 2',
-    call: 'Book the validation call, do it, then Send to Validation',
+    call: 'Book the validation call, do it, then finish the form and press Submit',
     chase: 'Pending Client: ask the client for what Missing Info lists',
     esign: 'DocuSign sent and not signed: follow up with the client',
     pack: 'Big envelope posted and the signed pages are not back',
@@ -25,7 +25,8 @@ const COLUMNS = [
     { key: 'action', label: 'What to do', noSort: true },
     { key: 'waiting', label: 'Waiting' },
     { key: 'due', label: 'Due' },
-    { key: 'contact', label: 'Last contact' }
+    { key: 'contact', label: 'Last contact' },
+    { key: 'fee', label: 'Our fee (ex VAT)' }
 ];
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -203,7 +204,9 @@ export default class ClaimsPriorityQueue extends NavigationMixin(LightningElemen
             agent: (a, b) => (a.owner || '~').localeCompare(b.owner || '~') || byPriority(a, b),
             waiting: (a, b) => (b.shown.daysWaiting || 0) - (a.shown.daysWaiting || 0) || byPriority(a, b),
             due: (a, b) => b.shown.daysOverdue - a.shown.daysOverdue || byPriority(a, b),
-            contact: (a, b) => contactTime(a.item) - contactTime(b.item) || byPriority(a, b)
+            contact: (a, b) => contactTime(a.item) - contactTime(b.item) || byPriority(a, b),
+            // biggest first on the first click; claims without an estimate at the end
+            fee: (a, b) => (b.item.fee == null ? -1 : b.item.fee) - (a.item.fee == null ? -1 : a.item.fee) || byPriority(a, b)
         }[this.sortKey];
         return list.sort((a, b) => dir * compare(a, b));
     }
@@ -254,7 +257,9 @@ export default class ClaimsPriorityQueue extends NavigationMixin(LightningElemen
                 dueDate: fmt(shown.due),
                 dueCss: 'due ' + (overdue > 7 ? 'due-late' : overdue > 0 ? 'due-over' : overdue === 0 ? 'due-today' : 'due-soon'),
                 contact: contact || 'None',
-                contactHow: how
+                contactHow: how,
+                fee: item.fee == null ? '' : '€' + Math.round(item.fee).toLocaleString('en-GB'),
+                estimate: item.estimate ? 'Client: ' + item.estimate : item.fee == null ? 'No estimate yet' : ''
             };
         });
     }

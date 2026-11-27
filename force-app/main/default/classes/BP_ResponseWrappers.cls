@@ -542,6 +542,9 @@ public with sharing class BP_ResponseWrappers {
         @AuraEnabled public String ownsThisAccount;
         @AuraEnabled public String accountOwnerEmail;
         @AuraEnabled public Boolean is4weeks;
+        // Canada (25/11/2026): the transit number given on the Short Form. The PDF server prints it in box 21 of the
+        // page signed by hand when the sort code does not hold an institution + transit pair yet.
+        @AuraEnabled public String transitNumber;
 
         public BankWrapper(Basic__c app) {
             this.account = app.Bank_Account__c;
@@ -559,6 +562,7 @@ public with sharing class BP_ResponseWrappers {
             this.bic = app.Bank_BIC__c;
             this.ownsThisAccount = app.Owns_This_Account__c;
             this.is4weeks = app.Paid_Interval__c  == '4 weeks' ?  true : false;
+            this.transitNumber = (String) app.getPopulatedFieldsAsMap().get('Bank_Transit_Number__c');
             
         }
     }
@@ -699,6 +703,8 @@ public with sharing class BP_ResponseWrappers {
         @AuraEnabled public String previousMarriageEnded;
         @AuraEnabled public String dateOfRemarriage;
         @AuraEnabled public String marriageNotes;
+        // Canada (25/11/2026): the bank's 5-digit transit number given on the Short Form
+        @AuraEnabled public String transitNumber;
 
         public ClientEnvWrapper(Basic__c app) {
             this.title = app.Claimant_title__c;
@@ -742,6 +748,7 @@ public with sharing class BP_ResponseWrappers {
             this.previousMarriageEnded = (String) given.get('Previous_Marriage_Ended__c');
             this.dateOfRemarriage = isoDate(given.get('Date_Of_Remarriage__c'));
             this.marriageNotes = (String) given.get('Marriage_Notes__c');
+            this.transitNumber = (String) given.get('Bank_Transit_Number__c');
         }
     }
 

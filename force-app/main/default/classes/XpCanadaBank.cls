@@ -45,6 +45,20 @@ public with sharing class XpCanadaBank {
         return typed == null ? null : typed.replaceAll('[^0-9A-Za-z]', '');
     }
 
+    /**
+     * The transit number (5 digits, the branch) the Short Form asks a client living in Canada (John, 25/11/2026). DWP's
+     * Canada form has the transit box (21) only on the page the client signs by hand, and that page is printed with the
+     * Stage 1 pack, right after the Short Form, before the Full Form asks for the bank. Five digits, or the transit of
+     * an institution + transit pair; anything else is null (nothing half-typed is printed).
+     */
+    public static String transit(String typed) {
+        if (String.isBlank(typed)) return null;
+        Parts p = parts(typed);
+        if (p != null) return p.transit;
+        String digits = typed.replaceAll('[^0-9]', '');
+        return digits.length() == 5 ? digits : null;
+    }
+
     // BIC of the banks that hold most accounts, by institution number. GoCardless rarely returns one for Canada, and
     // DWP's Canada form has a BIC box. Any other bank: the BIC stays as typed (it is optional).
     private static final Map<String, String> BIC = new Map<String, String>{

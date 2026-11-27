@@ -68,11 +68,19 @@ export const TABS = [
                         {
                             "api": "Estimate_Note__c",
                             "behavior": "Readonly"
+                        },
+                        {
+                            "api": "Impact_PDF__c",
+                            "behavior": "Readonly"
                         }
                     ],
                     [
                         {
                             "api": "Estimate_Sent__c",
+                            "behavior": "Readonly"
+                        },
+                        {
+                            "api": "Estimate_Fee__c",
                             "behavior": "Readonly"
                         }
                     ]
@@ -1635,7 +1643,17 @@ export const LOCATION = {
         "section": "client-1",
         "label": "Client › Estimate"
     },
+    "Impact_PDF__c": {
+        "tab": "client",
+        "section": "client-1",
+        "label": "Client › Estimate"
+    },
     "Estimate_Sent__c": {
+        "tab": "client",
+        "section": "client-1",
+        "label": "Client › Estimate"
+    },
+    "Estimate_Fee__c": {
         "tab": "client",
         "section": "client-1",
         "label": "Client › Estimate"

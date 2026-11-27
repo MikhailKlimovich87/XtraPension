@@ -1,29 +1,36 @@
 <template>
     <lightning-card title="Docs">
-        <lightning-tabset variant="scoped" active-tab-value={activeTab}>
-            <template for:each={tabs} for:item="tab">
-                <lightning-tab label={tab.label} value={tab.value} title={tab.hint} key={tab.value} onactive={handleTabActive}>
-                    <div class="list">
-                        <template for:each={tab.docs} for:item="doc">
-                            <div class="doc" key={doc.documentId}>
-                                <div class="top">
-                                    <a onclick={navigateToFiles} value={doc.title}>
-                                        <u>{doc.label}</u>
-                                    </a>
-                                </div>
-                                <div>{doc.createdDate}</div>
-                                <template if:true={doc.note}>
-                                    <div class={doc.noteClass}>{doc.note}</div>
-                                </template>
+        <div class="tabs">
+            <div class="nav" role="tablist" aria-label="Documents by stage" onkeydown={tabKey}>
+                <template for:each={tabs} for:item="tab">
+                    <button key={tab.value} type="button" class={tab.navClass} role="tab" aria-selected={tab.selected} tabindex={tab.tabIndex}
+                        title={tab.hint} data-value={tab.value} onclick={pickTab}>{tab.label}</button>
+                </template>
+            </div>
+            <template lwc:if={current}>
+                <div class="list" role="tabpanel" aria-label={current.label}>
+                    <template for:each={current.docs} for:item="doc">
+                        <div class="doc" key={doc.documentId}>
+                            <div class="top">
+                                <a onclick={navigateToFiles} value={doc.title}>
+                                    <u>{doc.label}</u>
+                                </a>
                             </div>
-                        </template>
-                        <template if:true={tab.isEmpty}>
-                            <div class="empty">No documents yet.</div>
-                        </template>
-                    </div>
-                </lightning-tab>
+                            <div>{doc.createdDate}</div>
+                            <template if:true={doc.note}>
+                                <div class={doc.noteClass}>{doc.note}</div>
+                            </template>
+                        </div>
+                    </template>
+                    <template if:true={current.isEmpty}>
+                        <div class="empty">No documents yet.</div>
+                    </template>
+                    <template lwc:if={current.footnote}>
+                        <div class="footnote">{current.footnote}</div>
+                    </template>
+                </div>
             </template>
-        </lightning-tabset>
+        </div>
         <div slot="footer">
             <a class="slds-card__footer-action" onclick={handleDisplayAll}>
                 View All

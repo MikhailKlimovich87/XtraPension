@@ -356,7 +356,7 @@ public with sharing class BP_DocuSignController {
         }
         List<BP_DocuSignEnvelopes.EnvelopeInfo> envelopes = BP_DocuSignEnvelopes.load(new Set<Id>{ app.Id }).get(app.Id);
         if (BP_DocuSignEnvelopes.hasInFlightEnvelope(envelopes)) {
-            return 'An envelope for this claim is already awaiting signature. Void it in DocuSign before sending a new one.';
+            return 'An envelope for this claim is already awaiting signature. Cancel it with "Void DocuSign" on the claim, then send a new one.';
         }
         return null;
     }

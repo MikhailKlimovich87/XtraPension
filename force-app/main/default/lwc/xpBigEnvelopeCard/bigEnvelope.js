@@ -104,6 +104,30 @@ const blank = (s) => !s || !String(s).trim();
 // eight"). O mandato aparece desde o começo para a numeração não pular.
 const STEP_NO = { s1: 1, posted1: 2, sign: 3, mandate: 4, back: 5, s2: 6, dwp: 7, d45: 8 };
 
+// QC call 26/11/2026 (John): 1 a 6 em duas trilhas lado a lado, o correio (1, 2, 5) e o DocuSign (3, 4), e depois a
+// trilha única até o DWP (6, 7, 8). Os números continuam os mesmos. Passo feito ganha o tique verde.
+const TRACK_OF = { s1: 'post', posted1: 'post', back: 'post', sign: 'docusign', mandate: 'docusign', s2: 'dwp', dwp: 'dwp', d45: 'dwp' };
+export const TRACKS = [
+    { key: 'post', title: 'Stage 1 (Post)', sub: 'Big Envelope, signed by hand' },
+    { key: 'docusign', title: 'DocuSign', sub: 'Signed online' },
+    { key: 'dwp', title: 'Stage 2 (to DWP)', sub: 'When both are done' }
+];
+const MARKS = {
+    done: { icon: 'utility:success', variant: 'success', alt: 'Done' },
+    err: { icon: 'utility:error', variant: 'error', alt: 'Problem' },
+    warn: { icon: 'utility:warning', variant: 'warning', alt: 'Check this' },
+    act: { icon: 'utility:warning', variant: 'warning', alt: 'Action needed' }
+};
+
+/** rows (buildRows) -> as 3 trilhas na ordem do card, cada uma com as suas linhas; done = todas feitas. */
+export function splitTracks(rows) {
+    return TRACKS.map((t) => {
+        const mine = (rows || []).filter((r) => r.track === t.key);
+        const done = mine.length > 0 && mine.every((r) => r.state === 'done');
+        return { ...t, rows: mine, done, headClass: done ? 'track-head done' : 'track-head' };
+    });
+}
+
 /**
  * c: o claim com os valores dos campos pelo nome da API. ctx: { files, history, envelopes (null = não lido),
  * today ('YYYY-MM-DD'), toDay (ISO -> 'YYYY-MM-DD') }. Devolve as linhas na ordem do card.
@@ -137,25 +161,28 @@ export function buildRows(c, ctx) {
             dateClass: o.dateWarn ? 'date warn' : 'date',
             details,
             rowClass: state === 'act' ? 'row act' : 'row',
+            stepClass: state === 'act' ? 'step act' : 'step',
+            track: TRACK_OF[key],
+            mark: MARKS[state] || null,
             // texto completo ao passar o mouse (a dica corta com reticências)
             title: [o.hint, ...details.map((d) => d.text), o.file ? o.file.title : ''].filter(Boolean).join('\n')
         });
     };
     const notYet = { hint: 'not yet' };
 
-    // 1. Big Envelope (Stage 1) para a gráfica. Os erros do Stage 1 nunca são limpos no sucesso: data e fila vêm antes.
-    if (s1Sent) add('s1', 'Big Envelope sent to printer (PH)', { state: 'done', hint: 'sent', date: s1Sent, file: stage1 });
-    else if (c.Claim_Created_ZIP_for_UPLOAD__c) add('s1', 'Big Envelope sent to printer (PH)', { hint: 'queued', details: [{ text: 'Goes to PH at the next hourly upload' }], file: stage1 });
-    else if (!blank(c.FTP_Claim_Created_Error__c)) add('s1', 'Big Envelope sent to printer (PH)', { state: 'err', hint: 'upload error', details: [{ text: brief(c.FTP_Claim_Created_Error__c), cls: 'err' }], file: stage1 });
-    else if (!c.Is_envelope_created__c) add('s1', 'Big Envelope sent to printer (PH)', { state: 'warn', hint: 'not built', details: [{ text: 'Short form not submitted', cls: 'warn' }] });
-    else if (!blank(c.FTP_Claim_Created_ZIP_Error__c)) add('s1', 'Big Envelope sent to printer (PH)', { state: 'err', hint: 'ZIP not built', details: [{ text: brief(c.FTP_Claim_Created_ZIP_Error__c), cls: 'err' }], file: stage1 });
-    else add('s1', 'Big Envelope sent to printer (PH)', { ...notYet, file: stage1 });
+    // 1. Big Envelope (Stage 1) para a gráfica (PH). Os erros do Stage 1 nunca são limpos no sucesso: data e fila vêm antes.
+    if (s1Sent) add('s1', 'Big Envelope to printer', { state: 'done', hint: 'sent', date: s1Sent, file: stage1 });
+    else if (c.Claim_Created_ZIP_for_UPLOAD__c) add('s1', 'Big Envelope to printer', { hint: 'queued', details: [{ text: 'Goes to the printer (PH) at the next hourly upload' }], file: stage1 });
+    else if (!blank(c.FTP_Claim_Created_Error__c)) add('s1', 'Big Envelope to printer', { state: 'err', hint: 'upload error', details: [{ text: brief(c.FTP_Claim_Created_Error__c), cls: 'err' }], file: stage1 });
+    else if (!c.Is_envelope_created__c) add('s1', 'Big Envelope to printer', { state: 'warn', hint: 'not built', details: [{ text: 'Short form not submitted', cls: 'warn' }] });
+    else if (!blank(c.FTP_Claim_Created_ZIP_Error__c)) add('s1', 'Big Envelope to printer', { state: 'err', hint: 'ZIP not built', details: [{ text: brief(c.FTP_Claim_Created_ZIP_Error__c), cls: 'err' }], file: stage1 });
+    else add('s1', 'Big Envelope to printer', { ...notYet, file: stage1 });
 
     // 2. Postado para o cliente: campos Big_Envelop_* (e-mail BIG ENV POSTED da gráfica). Stage_1_Pack_* estão mortos.
     if (c.Big_Envelop_Posted_Date__c) {
         const tracking = blank(c.Big_Envelop_Tracking_Number__c) ? '' : c.Big_Envelop_Tracking_Number__c.trim();
-        add('posted1', 'Big Envelope posted to client', { state: 'done', hint: tracking || 'posted, no tracking', date: c.Big_Envelop_Posted_Date__c });
-    } else add('posted1', 'Big Envelope posted to client', notYet);
+        add('posted1', 'Posted to client', { state: 'done', hint: tracking || 'posted, no tracking', date: c.Big_Envelop_Posted_Date__c });
+    } else add('posted1', 'Posted to client', notYet);
 
     // 3. Assinatura. 2 envelopes só com nome E e-mail do dono da conta (sendEnvelopeMethod), não pelo Owns_This_Account__c.
     const ownerName = blank(c.Bank_Account_Owner_Name__c) ? '' : c.Bank_Account_Owner_Name__c.trim();
@@ -204,10 +231,10 @@ export function buildRows(c, ctx) {
     // checkbox também quando falha, então um erro de envio do Stage 2 sem data conta como "chegou".
     const s2Err = !blank(c.FTP_Claim_Full_Form_Error__c);
     const back = !!c.Claim_Full_Form_ZIP_for_UPLOAD__c || (s2Err && !s2Sent);
-    if (back && !s2Sent) add('back', 'Documents back at PH', { state: 'act', hint: 'received', details: [{ text: 'Send Stage 2 (Resend Big Envelope button)', cls: 'warn' }] });
-    else if (back || s2Sent) add('back', 'Documents back at PH', { state: 'done', hint: 'received' });
-    else if (s1Sent || c.Big_Envelop_Posted_Date__c || between(n, SIGNED, LAST_ACTIVE)) add('back', 'Documents back at PH', { hint: 'waiting' });
-    else add('back', 'Documents back at PH', notYet);
+    if (back && !s2Sent) add('back', 'Envelope back at printer', { state: 'act', hint: 'received', details: [{ text: 'Send Stage 2 (Resend Big Envelope button)', cls: 'warn' }] });
+    else if (back || s2Sent) add('back', 'Envelope back at printer', { state: 'done', hint: 'received' });
+    else if (s1Sent || c.Big_Envelop_Posted_Date__c || between(n, SIGNED, LAST_ACTIVE)) add('back', 'Envelope back at printer', { hint: 'waiting' });
+    else add('back', 'Envelope back at printer', notYet);
 
     // 6. Full forms (Stage 2). Montar o ZIP de novo limpa o erro do ZIP e a data de envio, então o erro do ZIP é atual.
     if (s2Sent) add('s2', 'Full forms (Stage 2) sent', { state: 'done', hint: 'sent', date: s2Sent, details: s2Err ? [{ text: `Last resend failed: ${brief(c.FTP_Claim_Full_Form_Error__c)}`, cls: 'err' }] : [], file: stage2 });

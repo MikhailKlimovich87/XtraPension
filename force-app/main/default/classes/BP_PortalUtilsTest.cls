@@ -951,7 +951,8 @@ private class BP_PortalUtilsTest {
         ];
 
         System.assertEquals('John', updated.Friend_First_Name__c);
-        System.assertEquals('Ciara', updated.Validation_Agent__c);
+        // The client's form (isAgentForm false) sends 'Ciara' and leaves the claim's agent as it was (audit A10, 25/11/2026)
+        System.assertEquals(apps[0].Validation_Agent__c, updated.Validation_Agent__c);
         System.assertEquals('10 Downing Street', updated.Claimant_address1__c);
         System.assertEquals(
             BP_PortalUtils.currentStep(apps[0].Step__c, 2),

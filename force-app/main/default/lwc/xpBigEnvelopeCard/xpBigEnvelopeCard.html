@@ -5,23 +5,89 @@
             <h2 class="title">Big Envelope &amp; DWP</h2>
         </header>
         <template lwc:if={loaded}>
-            <ul class="rows">
-                <template for:each={rows} for:item="r">
-                    <li key={r.key} class={r.rowClass} title={r.title}>
-                        <template lwc:if={r.id}>
-                            <a class={r.nameClass} data-id={r.id} onclick={openFile}>{r.label}</a>
-                        </template>
-                        <template lwc:else>
-                            <span class={r.nameClass}>{r.label}</span>
-                        </template>
-                        <span class={r.hintClass}>{r.hint}</span>
-                        <span class={r.dateClass}>{r.date}</span>
-                        <template for:each={r.details} for:item="d">
-                            <span key={d.key} class={d.cls}>{d.text}</span>
-                        </template>
-                    </li>
+            <!-- QC call 26/11/2026 (John): 1-5 as two tracks side by side, Post and DocuSign, then 6-8 together to the DWP -->
+            <div class="tracks">
+                <template for:each={sideTracks} for:item="t">
+                    <section key={t.key} class="track">
+                        <h3 class={t.headClass}>
+                            <template lwc:if={t.done}>
+                                <lightning-icon icon-name="utility:success" variant="success" size="xx-small" alternative-text="Track done"></lightning-icon>
+                            </template>
+                            <span>{t.title}</span>
+                        </h3>
+                        <div class="sub">{t.sub}</div>
+                        <ul class="steps">
+                            <template for:each={t.rows} for:item="r">
+                                <li key={r.key} class={r.stepClass} title={r.title}>
+                                    <span class="mark">
+                                        <template lwc:if={r.mark}>
+                                            <lightning-icon icon-name={r.mark.icon} variant={r.mark.variant} size="xx-small" alternative-text={r.mark.alt}></lightning-icon>
+                                        </template>
+                                        <template lwc:else>
+                                            <span class="dot"></span>
+                                        </template>
+                                    </span>
+                                    <div class="body">
+                                        <template lwc:if={r.id}>
+                                            <a class={r.nameClass} data-id={r.id} onclick={openFile}>{r.label}</a>
+                                        </template>
+                                        <template lwc:else>
+                                            <span class={r.nameClass}>{r.label}</span>
+                                        </template>
+                                        <span class="meta">
+                                            <span class={r.hintClass}>{r.hint}</span>
+                                            <span class={r.dateClass}>{r.date}</span>
+                                        </span>
+                                        <template for:each={r.details} for:item="d">
+                                            <span key={d.key} class={d.cls}>{d.text}</span>
+                                        </template>
+                                    </div>
+                                </li>
+                            </template>
+                        </ul>
+                    </section>
                 </template>
-            </ul>
+            </div>
+            <template lwc:if={joinedTrack}>
+                <section class="joined">
+                    <h3 class={joinedTrack.headClass}>
+                        <template lwc:if={joinedTrack.done}>
+                            <lightning-icon icon-name="utility:success" variant="success" size="xx-small" alternative-text="Track done"></lightning-icon>
+                        </template>
+                        <span>{joinedTrack.title}</span>
+                        <span class="sub inline">{joinedTrack.sub}</span>
+                    </h3>
+                    <ul class="steps wide">
+                        <template for:each={joinedTrack.rows} for:item="r">
+                            <li key={r.key} class={r.stepClass} title={r.title}>
+                                <span class="mark">
+                                    <template lwc:if={r.mark}>
+                                        <lightning-icon icon-name={r.mark.icon} variant={r.mark.variant} size="xx-small" alternative-text={r.mark.alt}></lightning-icon>
+                                    </template>
+                                    <template lwc:else>
+                                        <span class="dot"></span>
+                                    </template>
+                                </span>
+                                <div class="body">
+                                    <template lwc:if={r.id}>
+                                        <a class={r.nameClass} data-id={r.id} onclick={openFile}>{r.label}</a>
+                                    </template>
+                                    <template lwc:else>
+                                        <span class={r.nameClass}>{r.label}</span>
+                                    </template>
+                                    <span class="meta">
+                                        <span class={r.hintClass}>{r.hint}</span>
+                                        <span class={r.dateClass}>{r.date}</span>
+                                    </span>
+                                    <template for:each={r.details} for:item="d">
+                                        <span key={d.key} class={d.cls}>{d.text}</span>
+                                    </template>
+                                </div>
+                            </li>
+                        </template>
+                    </ul>
+                </section>
+            </template>
             <template lwc:if={canEmailCorrected}>
                 <div class="corrected">
                     <template lwc:if={correctedOpen}>

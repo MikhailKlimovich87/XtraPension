@@ -6,10 +6,11 @@
  * sets below). The "How it works" panel of the claimsPriorityQueue tab reads DAYS from here, so change a number only here.
  *
  * Lanes, in priority order (a claim can have several actions; the first due one is its lane)
- *   problem  the big envelope or the Stage 2 pack is stuck (ZIP or upload error, not sent, not posted by the printer)
+ *   problem  the big envelope or the Stage 2 pack is stuck (ZIP or upload error, not sent, not posted by the printer
+ *            after its Friday run: WDM_FRIDAY)
  *   reply    the client wrote (email linked to the claim) or rang and nobody answered yet
  *   next     our move: Form completed / Agent Check (QC) / QC Approved, everything in on a Pending Client claim, Stage 2 to send
- *   call     Form In Progress / Validation Call: book the validation call, do it, then Send to Validation
+ *   call     Form In Progress / Validation Call: book the validation call, do it, then finish the form and press Submit
  *   chase    Pending Client (or QC Approved with something missing): chase the client for what Missing Info lists
  *            (recomputed live with BP_MissingInfo for up to LIVE_MISSING_MAX claims; the saved Missing_Info__c after that)
  *   esign    Sent for eSignature: follow up 3 days after it went out, then 3 days after each contact with the client
@@ -34,9 +35,9 @@ public with sharing class ClaimsPriorityQueueController {
     /** Waiting times in calendar days. Due = the start date of the step + these days. */
     @TestVisible static final Map<String, Integer> DAYS = new Map<String, Integer>{
         'stage1Send' => 1,        // big envelope (Stage 1 ZIP) uploaded to the printer, after the sale
-        'printerPost' => 3,       // the printer posts the big envelope, after we upload it
+        'printerPost' => 4,       // the printer posts the big envelope: after the Friday it should go (wdmFriday), so Tuesday
         'bookCall' => 1,          // validation call booked, after the sale
-        'afterCall' => 1,         // Send to Validation pressed, after the validation call
+        'afterCall' => 1,         // Submit pressed on the full form, after the validation call
         'chaseFirst' => 0,        // first chase, after the claim goes Pending Client
         'chaseEvery' => 3,        // next chase, after the last contact
         'nextStep' => 1,          // Form completed, Agent Check (QC), QC Approved, Stage 2 to send: our move
@@ -47,7 +48,7 @@ public with sharing class ClaimsPriorityQueueController {
         'signedPack' => 14,       // signed pack back at the printer, after the printer posted the big envelope
         'signedPackFar' => 21,    // the same for Australia, New Zealand and Canada (FAR_COUNTRIES)
         'signedPackEvery' => 7,   // call again, after the last contact
-        'stage2Post' => 3,        // the printer posts the claim to the DWP, after we upload the Stage 2 pack
+        'stage2Post' => 4,        // the printer posts the claim to the DWP: after the Friday it should go (wdmFriday), so Tuesday
         'agentCall' => 1,         // call the client about the DWP decision, after the claim goes Agent Call
         'chargeDd' => 2,          // charge our fee by direct debit, after the claim goes Charge DD
         'onHoldReview' => 30,     // look at an On Hold claim again, after it went On Hold or the last contact
@@ -88,6 +89,12 @@ public with sharing class ClaimsPriorityQueueController {
         'Closed Won' => 'finished', 'Closed' => 'finished', 'Deposit Refund' => 'the deposit is being refunded'
     };
     static final Set<String> FAR_COUNTRIES = new Set<String>{ 'AU', 'NZ', 'CA' };
+    // WDM_FRIDAY: the printer only posts on Fridays (Fernando to Ciara, 25/11/2026: "we only post on Fridays, so system
+    // needs to know and only highlight this in case it's late"). WDM takes the folder on Friday at about noon UK time
+    // and posts that day (Jon Beasley, 18/11/2026); the BIG ENV POSTED email has come on the Friday and on the Monday
+    // after (sent 11/11 -> email 16/11; sent 19/11 and 20/11 -> email 20/11). So "not posted" waits for the Friday
+    // run after the upload plus printerPost / stage2Post days (the Tuesday), and does not show before that.
+    static final Date A_FRIDAY = Date.newInstance(1900, 1, 5); // 1900-01-05 was a Friday
 
     static final String COMPLETE = 'Form Fully Completed'; // BP_MissingInfo.COMPLETE
     static final String OUR_DOMAIN = '@xtrapension.com';
@@ -140,6 +147,7 @@ public with sharing class ClaimsPriorityQueueController {
                 Big_Envelop_Posted_Date__c, Stage_1_Pack_Posted_Date__c, Big_Envelop_Tracking_Number__c,
                 Claim_Full_Form_ZIP_for_UPLOAD__c, FTP_Claim_Full_Form_Created_Send_Date__c, FTP_Claim_Full_Form_ZIP_Error__c, FTP_Claim_Full_Form_Error__c,
                 GoCardless_Mandate_Id__c, Last_Contact_At__c, Last_Contact_Date__c, Contact_Type__c, Who__c,
+                Estimate__c, Estimate_Fee__c,
                 (SELECT CreatedDate FROM Histories WHERE Field = 'Status__c' ORDER BY CreatedDate DESC LIMIT 1),
                 (SELECT Check_Date__c, CreatedDate, Check_Agents__c, More_Info_Requested__c, Rejected__c, Notes__c
                  FROM Claim_Checks__r ORDER BY CreatedDate DESC LIMIT 1),
@@ -343,6 +351,10 @@ public with sharing class ClaimsPriorityQueueController {
         item.lastContactDate = b.Last_Contact_Date__c;
         item.lastContactType = b.Contact_Type__c;
         item.lastContactWho = b.Who__c;
+        // Size of the claim (Sean, 25/11/2026: "if there's a big fish to catch, then go and get it"): our fee and what the
+        // client gets, both written by the claims-claim-size automation
+        item.fee = b.Estimate_Fee__c;
+        item.estimate = b.Estimate__c;
         item.actions = kept;
         Action top = kept[0];
         item.lane = top.lane;
@@ -413,8 +425,11 @@ public with sharing class ClaimsPriorityQueueController {
                     sale, sale, DAYS.get('stage1Send')));
             }
         } else if (posted == null) {
-            actions.add(c.action('problem', 'The printer has not posted the big envelope: ask WDM',
-                'Sent to the printer on ' + fmt(sent) + '; no BIG ENV POSTED email since.', sent, sent, DAYS.get('printerPost')));
+            // only once it is late (WDM_FRIDAY): before that there is nothing to do, so it is not even Upcoming
+            Date friday = wdmFriday(sent);
+            lateOnly(actions, c.action('problem', 'The printer has not posted the big envelope: tell Fernando',
+                'Sent to the printer on ' + fmt(sent) + '; WDM posts on Fridays, so it should have gone by ' + fmt(friday)
+                    + '; no BIG ENV POSTED email since.', sent, friday, DAYS.get('printerPost')));
         } else if (!docsBack) {
             Boolean far = FAR_COUNTRIES.contains(nz(b.Current_Address_Abroad_Country__c).toUpperCase());
             Integer packDays = DAYS.get(far ? 'signedPackFar' : 'signedPack');
@@ -437,10 +452,25 @@ public with sharing class ClaimsPriorityQueueController {
                 'Signed on ' + fmt(c.entered) + '; the printer emailed that the signed pages arrived.', c.entered, c.entered, DAYS.get('nextStep')));
         } else if (b.Status__c == SIGNED && b.FTP_Claim_Full_Form_Created_Send_Date__c != null) {
             Date stage2 = b.FTP_Claim_Full_Form_Created_Send_Date__c;
-            actions.add(c.action('problem', 'The printer has not posted the claim to the DWP: ask WDM',
-                'Stage 2 pack sent to the printer on ' + fmt(stage2) + '; no CLAIM email since (it moves the claim to Posted to DWP).',
-                stage2, stage2, DAYS.get('stage2Post')));
+            Date friday = wdmFriday(stage2);
+            lateOnly(actions, c.action('problem', 'The printer has not posted the claim to the DWP: tell Fernando',
+                'Stage 2 pack sent to the printer on ' + fmt(stage2) + '; WDM posts on Fridays, so it should have gone by ' + fmt(friday)
+                    + '; no CLAIM email since (it moves the claim to Posted to DWP).', stage2, friday, DAYS.get('stage2Post')));
         }
+    }
+
+    /**
+     * The Friday WDM should post what was uploaded on this day: the next Friday. An upload on a Friday may be after that
+     * day's noon run (only the day is saved), so it counts on the Friday after.
+     */
+    @TestVisible
+    static Date wdmFriday(Date sent) {
+        return sent.addDays(7 - Math.mod(A_FRIDAY.daysBetween(sent), 7));
+    }
+
+    /** Adds a "the printer has not posted" action only when it is due: waiting for the Friday run is not a problem. */
+    static void lateOnly(List<Action> actions, Action a) {
+        if (a.daysOverdue >= 0) actions.add(a);
     }
 
     /** call: Form In Progress / Validation Call. */
@@ -453,7 +483,7 @@ public with sharing class ClaimsPriorityQueueController {
         } else if (callDay >= c.today) {
             actions.add(c.action('call', 'Do the validation call', 'Booked: ' + booked.abbreviate(120) + '.', sale, callDay, 0));
         } else {
-            actions.add(c.action('call', 'Finish the form and press Send to Validation',
+            actions.add(c.action('call', 'Finish the form and press Submit',
                 'The validation call was on ' + fmt(callDay) + '; the claim is still ' + c.b.Status__c + '.', callDay, callDay, DAYS.get('afterCall')));
         }
     }
@@ -665,6 +695,8 @@ public with sharing class ClaimsPriorityQueueController {
         @AuraEnabled public Date lastContactDate;
         @AuraEnabled public String lastContactType;
         @AuraEnabled public String lastContactWho;
+        @AuraEnabled public Decimal fee;
+        @AuraEnabled public String estimate;
         @AuraEnabled public List<Action> actions;
         @AuraEnabled public String lane;
         @AuraEnabled public Integer rank;

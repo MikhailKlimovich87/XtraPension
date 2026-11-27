@@ -105,6 +105,19 @@ public class ClaimsPriorityQueueControllerTest {
         System.assertEquals(-2, item.actions[1].daysOverdue);
     }
 
+    // Sean, 25/11/2026: the size of the claim on the row (our fee + what the client gets)
+    @isTest
+    static void feeAndEstimateOnTheRow() {
+        ClaimsPriorityQueueController.Item big = run(freshSale('Pending Client', 3, new Map<String, Object>{
+            'Estimate_Fee__c' => 4065, 'Estimate__c' => 'EUR 15,000 + EUR 25 a week' }), 3);
+        System.assertEquals(4065, big.fee);
+        System.assertEquals('EUR 15,000 + EUR 25 a week', big.estimate);
+
+        ClaimsPriorityQueueController.Item none = run(freshSale('Pending Client', 3, null), 3);
+        System.assertEquals(null, none.fee);
+        System.assertEquals(null, none.estimate);
+    }
+
     @isTest
     static void uploadErrorAndStuckZip() {
         ClaimsPriorityQueueController.Item failed = run(freshSale('Form In Progress', 1, new Map<String, Object>{ 'FTP_Claim_Created_Error__c' => 'SFTP timeout' }), 1);
@@ -119,15 +132,74 @@ public class ClaimsPriorityQueueControllerTest {
         System.assert(none.actions[0].why.contains('Collect Stage 1'), none.actions[0].why);
     }
 
+    // the claim on a given day (the printer rules hang on the weekday, so these tests use fixed dates)
+    static ClaimsPriorityQueueController.Item runOn(Basic__c b, Date entered, Date today) {
+        return ClaimsPriorityQueueController.evaluate(b, entered, null, null, null, today);
+    }
+
+    static ClaimsPriorityQueueController.Action find(ClaimsPriorityQueueController.Item item, String text) {
+        if (item == null) return null;
+        for (ClaimsPriorityQueueController.Action a : item.actions) {
+            if (a.text == text) return a;
+        }
+        return null;
+    }
+
+    static final String NOT_POSTED = 'The printer has not posted the big envelope: tell Fernando';
+    static final String NOT_POSTED_DWP = 'The printer has not posted the claim to the DWP: tell Fernando';
+
+    @isTest
+    static void wdmPostsOnTheNextFriday() {
+        // 20/11/2026 was a Friday
+        System.assertEquals(Date.newInstance(2026, 11, 27), ClaimsPriorityQueueController.wdmFriday(Date.newInstance(2026, 11, 23))); // Monday
+        System.assertEquals(Date.newInstance(2026, 11, 13), ClaimsPriorityQueueController.wdmFriday(Date.newInstance(2026, 11, 11))); // Wednesday
+        System.assertEquals(Date.newInstance(2026, 11, 20), ClaimsPriorityQueueController.wdmFriday(Date.newInstance(2026, 11, 19))); // Thursday
+        // a Friday upload may be after that day's noon run: the Friday after
+        System.assertEquals(Date.newInstance(2026, 11, 27), ClaimsPriorityQueueController.wdmFriday(Date.newInstance(2026, 11, 20)));
+        System.assertEquals(Date.newInstance(2026, 11, 27), ClaimsPriorityQueueController.wdmFriday(Date.newInstance(2026, 11, 21))); // Saturday
+        System.assertEquals(Date.newInstance(2026, 11, 27), ClaimsPriorityQueueController.wdmFriday(Date.newInstance(2026, 11, 22))); // Sunday
+    }
+
     @isTest
     static void printerHasNotPostedTheBigEnvelope() {
-        Basic__c b = freshSale('Form completed', 6, new Map<String, Object>{ 'FTP_Claim_Created_Send_Date__c' => TODAY.addDays(-5) });
-        ClaimsPriorityQueueController.Item item = run(b, 0);
-        System.assertEquals('problem', item.lane);
-        System.assertEquals('The printer has not posted the big envelope: ask WDM', item.actions[0].text);
-        System.assertEquals(5 - days('printerPost'), item.daysOverdue);
-        // Form completed today is our next move too, due tomorrow
-        System.assertEquals('next', item.actions[1].lane);
+        // C05517 (Ciara, 25/11/2026): sent to the printer on Monday 23/11, goes on Friday 27/11
+        Date monday = Date.newInstance(2026, 11, 23);
+        Basic__c b = freshSale('Pending Client', 3, new Map<String, Object>{ 'FTP_Claim_Created_Send_Date__c' => monday });
+
+        // waiting for the Friday run is not a problem: not due, not even upcoming
+        System.assertEquals(null, find(runOn(b, monday, Date.newInstance(2026, 11, 25)), NOT_POSTED));
+        System.assertEquals(null, find(runOn(b, monday, Date.newInstance(2026, 11, 27)), NOT_POSTED)); // the Friday
+        System.assertEquals(null, find(runOn(b, monday, Date.newInstance(2026, 11, 30)), NOT_POSTED)); // the email can come on the Monday
+
+        // Tuesday after the Friday with no BIG ENV POSTED email: late
+        ClaimsPriorityQueueController.Item late = runOn(b, monday, Date.newInstance(2026, 12, 1));
+        ClaimsPriorityQueueController.Action a = find(late, NOT_POSTED);
+        System.assertNotEquals(null, a, 'late on the Tuesday');
+        System.assertEquals('problem', late.lane);
+        System.assertEquals(NOT_POSTED, late.actions[0].text);
+        System.assertEquals(Date.newInstance(2026, 11, 27).addDays(days('printerPost')), a.due);
+        System.assertEquals(0, a.daysOverdue);
+        System.assertEquals(8, a.daysWaiting);
+        System.assert(a.why.contains('Sent to the printer on 23/11/2026') && a.why.contains('should have gone by 27/11/2026'), a.why);
+        System.assertEquals(2, find(runOn(b, monday, Date.newInstance(2026, 12, 3)), NOT_POSTED).daysOverdue);
+
+        // posted: nothing about the printer
+        Basic__c posted = freshSale('Pending Client', 3, new Map<String, Object>{
+            'FTP_Claim_Created_Send_Date__c' => monday, 'Big_Envelop_Posted_Date__c' => Date.newInstance(2026, 11, 27)
+        });
+        System.assertEquals(null, find(runOn(posted, monday, Date.newInstance(2026, 12, 1)), NOT_POSTED));
+    }
+
+    @isTest
+    static void printerFridayUploadWaitsForTheFridayAfter() {
+        // sent on Friday 20/11: may have gone that day (C05508, C05512-14 did) or on 27/11
+        Date friday = Date.newInstance(2026, 11, 20);
+        Basic__c b = freshSale('Form In Progress', 1, new Map<String, Object>{ 'FTP_Claim_Created_Send_Date__c' => friday });
+        System.assertEquals(null, find(runOn(b, friday, Date.newInstance(2026, 11, 24)), NOT_POSTED));
+        System.assertEquals(null, find(runOn(b, friday, Date.newInstance(2026, 11, 30)), NOT_POSTED));
+        ClaimsPriorityQueueController.Action a = find(runOn(b, friday, Date.newInstance(2026, 12, 1)), NOT_POSTED);
+        System.assertNotEquals(null, a, 'late on the Tuesday after the next Friday');
+        System.assert(a.why.contains('should have gone by 27/11/2026'), a.why);
     }
 
     // ------------------------------------------------------------------ pack: the signed pages coming back
@@ -168,11 +240,16 @@ public class ClaimsPriorityQueueControllerTest {
         System.assert(resend.actions[0].text.contains('Resend Big Envelope (Stage 2)'));
         System.assertEquals(2 - days('nextStep'), resend.daysOverdue);
 
-        ClaimsPriorityQueueController.Item notPosted = run(claim('Signed - Waiting Docs at WDM', new Map<String, Object>{
-            'FTP_Claim_Full_Form_Created_Send_Date__c' => TODAY.addDays(-4)
-        }), 6);
-        System.assertEquals('The printer has not posted the claim to the DWP: ask WDM', notPosted.actions[0].text);
-        System.assertEquals(4 - days('stage2Post'), notPosted.daysOverdue);
+        // Stage 2 sent on Monday 23/11: the Friday 27/11 run, late from Tuesday 01/12 (WDM posts only on Fridays)
+        Date monday = Date.newInstance(2026, 11, 23);
+        Basic__c sent = claim('Signed - Waiting Docs at WDM', new Map<String, Object>{ 'FTP_Claim_Full_Form_Created_Send_Date__c' => monday });
+        System.assertEquals(null, find(runOn(sent, monday, Date.newInstance(2026, 11, 26)), NOT_POSTED_DWP));
+        System.assertEquals(null, find(runOn(sent, monday, Date.newInstance(2026, 11, 30)), NOT_POSTED_DWP));
+        ClaimsPriorityQueueController.Item notPosted = runOn(sent, monday, Date.newInstance(2026, 12, 1));
+        System.assertEquals(NOT_POSTED_DWP, notPosted.actions[0].text);
+        System.assertEquals('problem', notPosted.lane);
+        System.assertEquals(0, notPosted.daysOverdue);
+        System.assert(notPosted.actions[0].why.contains('should have gone by 27/11/2026'), notPosted.actions[0].why);
 
         ClaimsPriorityQueueController.Item zip = run(claim('Signed - Waiting Docs at WDM', new Map<String, Object>{
             'FTP_Claim_Full_Form_ZIP_Error__c' => 'IPCBR1.pdf file is missing.'
@@ -254,7 +331,7 @@ public class ClaimsPriorityQueueControllerTest {
 
         Basic__c past = claim('Validation Call', new Map<String, Object>{ 'Val_Call_Booked_Date__c' => callText(TODAY.addDays(-3)) });
         ClaimsPriorityQueueController.Item finish = run(past, 5);
-        System.assertEquals('Finish the form and press Send to Validation', finish.actions[0].text);
+        System.assertEquals('Finish the form and press Submit', finish.actions[0].text);
         System.assertEquals(3 - days('afterCall'), finish.daysOverdue);
     }
 

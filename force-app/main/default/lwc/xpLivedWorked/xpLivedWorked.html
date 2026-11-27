@@ -94,6 +94,15 @@
                                     <template lwc:if={s.empty}>
                                         <div class={s.empty.cls}>{s.empty.text}</div>
                                     </template>
+                                    <template lwc:if={s.preUk}>
+                                        <div class="pre-uk">
+                                            <div class="pre-uk-ask">{s.preUk.ask}</div>
+                                            <div>
+                                                <a class="add" onclick={addPreUk} title={s.preUk.title}>+ {s.preUk.label}</a>
+                                                <span class="pre-uk-detail">{s.preUk.detail}</span>
+                                            </div>
+                                        </div>
+                                    </template>
                                     <template for:each={s.notes} for:item="n">
                                         <div key={n.key} class="info">{n.text}</div>
                                     </template>

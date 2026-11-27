@@ -15,6 +15,17 @@ private class XpDocuSignSentEmailTest {
     }
 
     @IsTest
+    static void fionaForIrelandAndCanadaBeckyForAustralia() {
+        System.assertEquals('Fiona', XpDocuSignSentEmail.contactFor('Ireland')[0]);
+        System.assertEquals('Fiona', XpDocuSignSentEmail.contactFor('Canada')[0]);
+        System.assertEquals('Fiona', XpDocuSignSentEmail.contactFor(null)[0]);
+        System.assertEquals('Becky', XpDocuSignSentEmail.contactFor(' Australia ')[0]);
+        System.assertEquals('Call Becky on +353 (0)91 682 028',
+            XpDocuSignSentEmail.withContact('Call [[CONTACT_NAME]] on [[CONTACT_PHONE]]', XpDocuSignSentEmail.contactFor('Australia')));
+        System.assertEquals(null, XpDocuSignSentEmail.withContact(null, XpDocuSignSentEmail.DEFAULT_CONTACT));
+    }
+
+    @IsTest
     static void claimWithoutEmailIsLoggedNotThrown() {
         Basic__c claim = newClaim(null, null);
 

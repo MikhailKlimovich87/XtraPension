@@ -129,6 +129,22 @@ function empty(text, tone) {
     return text ? { text, cls: `empty ${tone || 'grey'}` } : null;
 }
 
+// The years before the UK (QC call of 26/11/2026, John: "Birth to UK, UK to current"). data.preUk comes from
+// XpPreUkCountry only when no row of the client's starts before the UK. One click adds it; without a country known the
+// add form opens with the dates in.
+function preUkLine(p) {
+    if (!p || !p.fromDate || !p.toDate) return null;
+    const number = p.socialSecurityNumber ? ` · ${numberLabel(p.countryCode)} ${p.socialSecurityNumber}` : '';
+    // No "from" date for the UK: the date they left less the approximate years
+    const went = p.approximate ? `~${day(p.toDate)} (left the UK less the approx. years)` : day(p.toDate);
+    return {
+        ask: `Nothing before the UK. Ask: did they live in ${p.countryName || 'their home country'} from birth until going to the UK?`,
+        label: 'Add the years before the UK',
+        detail: `${p.countryName ? `${p.countryName}, ` : ''}${day(p.fromDate)} – ${went}${number}`,
+        title: p.countryCode ? 'Adds this row in one click. Edit it after like any row.' : 'Opens the form with the dates in: pick the country.'
+    };
+}
+
 // ------------------------------------------------------------------ linhas
 
 function addressRow(r, kind, ctx) {
@@ -203,7 +219,7 @@ function section(key, title, rows, chip, addKind, ctx, emptyLine, notes) {
 
 /**
  * data = CardData do Apex (claim, companies, countries, children, checks, moreChecks, editable, lockReason,
- * clientCanEdit, ipcbr1Id, today). Devolve o que o template desenha.
+ * clientCanEdit, ipcbr1Id, today, preUk). Devolve o que o template desenha.
  */
 export function buildView(data) {
     const c = data.claim || {};
@@ -297,11 +313,13 @@ export function buildView(data) {
         } else extraAdds.push({ kind: 'ownEmployer', label: 'UK employer' });
     }
 
-    // Países depois do UK (Q55-63): os do cônjuge, se um dia existirem, ficam no bloco dele.
+    // Países fora do UK (Q55-63), antes e depois dele (26/11/2026): os do cônjuge, se um dia existirem, ficam no bloco dele.
     const countryEmpty = saved
-        ? empty('No country listed. The IPCBR1 needs every country since the UK (Q55).', 'red')
+        ? empty('No country listed. The IPCBR1 needs every country outside the UK, before and since (Q55).', 'red')
         : empty('None yet: the client adds them on step 2 of the form.');
-    blocks.push(single(section('countries', 'Since the UK · Q55–63', ownCountries.map((r) => countryRow(r, 'country', ctx)), overflowChip(q55), 'country', ctx, countryEmpty)));
+    const countrySection = section('countries', 'Outside the UK · Q55–63', ownCountries.map((r) => countryRow(r, 'country', ctx)), overflowChip(q55), 'country', ctx, countryEmpty);
+    countrySection.preUk = editable ? preUkLine(data.preUk) : null;
+    blocks.push(single(countrySection));
 
     // Filhos (HRP, Q53): todos vão para Other information.
     if (children.length || c.Claimant_Minded_Kids__c) {

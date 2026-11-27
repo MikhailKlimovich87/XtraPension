@@ -165,3 +165,15 @@
     margin-top: 0.75rem;
     color: #ba0517;
 }
+/* Os anos antes do UK (26/11/2026): a pergunta em âmbar, o link de um clique e o que ele grava. */
+.pre-uk {
+    padding: 0.25rem 1rem 0.125rem;
+    font-size: 0.8125rem;
+}
+.pre-uk-ask {
+    color: #8c4b02;
+}
+.pre-uk-detail {
+    margin-left: 0.5rem;
+    color: #5c5c5c;
+}

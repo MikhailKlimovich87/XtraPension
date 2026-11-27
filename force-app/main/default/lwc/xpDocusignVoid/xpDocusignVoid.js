@@ -20,13 +20,13 @@ export default class XpDocusignVoid extends LightningElement {
     state;
     loadError;
     reason = DEFAULT_REASON;
-    afterStatus = 'QC Approved';
+    afterStatus;
     failed = [];
 
-    afterOptions = [
-        { label: 'QC Approved - fix it and send a new DocuSign', value: 'QC Approved' },
-        { label: 'Pending Client - back to the validation agent', value: 'Pending Client' }
-    ];
+    // Claim: QC Approved / Pending Client. Application: where it was before sending / Pending Client (XpDocuSignVoid)
+    get afterOptions() {
+        return (this.state?.afterOptions ?? []).map((o) => ({ label: o.label, value: o.value }));
+    }
 
     @api
     get recordId() {
@@ -43,6 +43,7 @@ export default class XpDocusignVoid extends LightningElement {
         this.loadError = undefined;
         try {
             this.state = await load({ claimId: this._recordId });
+            if (!this.afterStatus) this.afterStatus = this.state?.defaultAfter;
         } catch (e) {
             this.loadError = message(e);
         } finally {
@@ -66,8 +67,9 @@ export default class XpDocusignVoid extends LightningElement {
         return !this.loading && !this.loadError && !this.hasEnvelopes;
     }
 
-    get several() {
-        return this.envelopes.length > 1;
+    get intro() {
+        const which = this.envelopes.length > 1 ? 'These envelopes are' : 'This envelope is';
+        return `${which} waiting for the client's signature. Voiding cancels it in DocuSign: the client can no longer sign it and gets an e-mail from DocuSign with the reason below.`;
     }
 
     get notOut() {
@@ -100,7 +102,7 @@ export default class XpDocusignVoid extends LightningElement {
     }
 
     // One envelope per call (the DocuSign package saves its own records inside each void), then finish reads from
-    // DocuSign what is really voided and saves the claim, the envelope rows and the Task.
+    // DocuSign what is really voided and saves the record, the envelope rows and the Task.
     async handleVoid() {
         this.working = true;
         this.failed = [];
@@ -122,13 +124,13 @@ export default class XpDocusignVoid extends LightningElement {
             const voided = new Set(r.voidedIds || []);
             const notVoided = tried.filter((e) => !voided.has(e.docuSignId));
             if (!notVoided.length && !(r.stillWaiting || []).length) {
-                this.toast('success', 'DocuSign voided', `The client gets DocuSign's void notice. The claim is now ${r.claimStatus}.`);
+                this.toast('success', 'DocuSign voided', `The client gets DocuSign's void notice. Status now: ${r.claimStatus}.`);
                 this.close();
                 return;
             }
             this.failed = notVoided.map((e) => ({ ...e, key: e.docuSignId, error: said[e.docuSignId] || 'DocuSign still shows it waiting.' }));
             if (r.note) this.failed.push({ key: 'note', subject: 'DocuSign', error: r.note });
-            this.toast(r.voided ? 'warning' : 'error', `${r.voided || 0} of ${tried.length} envelope(s) voided`, `The claim is ${r.claimStatus}. See the dialog.`);
+            this.toast(r.voided ? 'warning' : 'error', `${r.voided || 0} of ${tried.length} envelope(s) voided`, `Status: ${r.claimStatus}. See the dialog.`);
             await this.refresh();
         } catch (e) {
             this.toast('error', 'Not voided', message(e));

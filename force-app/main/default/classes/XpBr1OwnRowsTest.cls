@@ -34,6 +34,8 @@ private class XpBr1OwnRowsTest {
         return b;
     }
 
+    // The rows are stored with Country 'United Kingdom'; since the QC call of 26/11/2026 the IPCBR1 prints a UK row
+    // without it (XpUkAddressPrint), so the expected lines below have no "United Kingdom".
     private static Claimant_Company__c address(Id claimId, Boolean partner, String line1, Integer fromYear) {
         return new Claimant_Company__c(Basic__c = claimId, Name = 'United Kingdom', Is_Addresses__c = true, Is_Partner__c = partner,
             Address1__c = line1, City__c = 'Leeds', Postcode__c = 'LS1 1AA', Country__c = 'United Kingdom',
@@ -88,7 +90,7 @@ private class XpBr1OwnRowsTest {
         BP_BR1_Wrapper.ApplicationDataWrapper w = br1(b.Id);
         System.assertEquals(true, w.q14_yes);
         System.assertEquals('12 Hill Road', w.q15a);
-        System.assertEquals('Leeds, United Kingdom', w.q15b);
+        System.assertEquals('Leeds', w.q15b);
         System.assertEquals('LS1 1AA', w.q15d);
         System.assertEquals('01/01/1960', w.q15e);
         System.assertEquals('31/12/1961', w.q15f);
@@ -99,9 +101,9 @@ private class XpBr1OwnRowsTest {
         System.assert(!w.q64.contains('Q50 - Additional Info'), w.q64);
         // and his rows say whose they are, all of them
         System.assert(w.q64.contains('===================\nHusband\'s UK addresses: \n\n'
-            + '12 Hill Road, Leeds, LS1 1AA, United Kingdom, from 01/01/1960 to 31/12/1961\n\n'
-            + '4 Mill Lane, Leeds, LS1 1AA, United Kingdom, from 01/01/1962 to 31/12/1963\n\n'
-            + '8 Canal Street, Leeds, LS1 1AA, United Kingdom, from 01/01/1964 to 31/12/1965\n\n'), w.q64);
+            + '12 Hill Road, Leeds, LS1 1AA, from 01/01/1960 to 31/12/1961\n\n'
+            + '4 Mill Lane, Leeds, LS1 1AA, from 01/01/1962 to 31/12/1963\n\n'
+            + '8 Canal Street, Leeds, LS1 1AA, from 01/01/1964 to 31/12/1965\n\n'), w.q64);
         System.assert(w.q64.contains('Husband\'s UK employers: \n\nBurton Tailoring Co, Hudson Road Mills,'), w.q64);
     }
 
@@ -151,11 +153,11 @@ private class XpBr1OwnRowsTest {
         assertEmpty('Q18', new List<String>{ w.q18a, w.q18h });
         // his rows are still on the form, under his name
         System.assert(w.q64.contains('===================\nHusband\'s UK addresses: \n\n'
-            + '12 Hill Road, Leeds, LS1 1AA, United Kingdom, from 01/01/1960 to 31/12/1961\n\n'
-            + '4 Mill Lane, Leeds, LS1 1AA, United Kingdom, from 01/01/1962 to 31/12/1963\n\n'), w.q64);
+            + '12 Hill Road, Leeds, LS1 1AA, from 01/01/1960 to 31/12/1961\n\n'
+            + '4 Mill Lane, Leeds, LS1 1AA, from 01/01/1962 to 31/12/1963\n\n'), w.q64);
         System.assert(w.q64.contains('===================\nHusband\'s UK employers: \n\n'
-            + 'Burton Tailoring Co, Hudson Road Mills, Leeds, LS9 7DN, United Kingdom, from 01/01/1961 to 31/12/1964\n\n'
-            + 'Leeds Tramways, 1 Swinegate, Leeds, LS9 7DN, United Kingdom, from 01/01/1965 to 31/12/1970\n\n'), w.q64);
+            + 'Burton Tailoring Co, Hudson Road Mills, Leeds, LS9 7DN, from 01/01/1961 to 31/12/1964\n\n'
+            + 'Leeds Tramways, 1 Swinegate, Leeds, LS9 7DN, from 01/01/1965 to 31/12/1970\n\n'), w.q64);
         System.assert(!w.q64.contains('Q15 - Additional Info') && !w.q64.contains('Q50 - Additional Info'), w.q64);
     }
 
@@ -171,8 +173,8 @@ private class XpBr1OwnRowsTest {
         assertEmpty('Q15, second address', new List<String>{ w.q15g, w.q15h, w.q15i, w.q15j, w.q15k, w.q15l });
         System.assertEquals('Her Own Employer Ltd, 2 Park Row', w.q18a, 'Q18: her own employer, as before');
         assertEmpty('Q50 (Q49 is No)', q50(w));
-        System.assert(w.q64.contains('Husband\'s UK addresses: \n\n12 Hill Road, Leeds, LS1 1AA, United Kingdom, from 01/01/1960 to 31/12/1961\n\n'), w.q64);
-        System.assert(w.q64.contains('Husband\'s UK employers: \n\nBurton Tailoring Co, Hudson Road Mills, Leeds, LS9 7DN, United Kingdom, from 01/01/1961 to 31/12/1964\n\n'), w.q64);
+        System.assert(w.q64.contains('Husband\'s UK addresses: \n\n12 Hill Road, Leeds, LS1 1AA, from 01/01/1960 to 31/12/1961\n\n'), w.q64);
+        System.assert(w.q64.contains('Husband\'s UK employers: \n\nBurton Tailoring Co, Hudson Road Mills, Leeds, LS9 7DN, from 01/01/1961 to 31/12/1964\n\n'), w.q64);
         // her own rows are not repeated under his name
         System.assert(!w.q64.contains('7 Her Own Street') && !w.q64.contains('Her Own Employer Ltd'), w.q64);
         System.assertEquals(null, q15Line(b.Id), 'Q15 is her own: nothing for the agent to check');
@@ -188,7 +190,7 @@ private class XpBr1OwnRowsTest {
         };
         BP_BR1_Wrapper.ApplicationDataWrapper w = br1(b.Id);
         System.assertEquals('7 Her Own Street', w.q15a);
-        System.assertEquals('Leeds, United Kingdom', w.q15b);
+        System.assertEquals('Leeds', w.q15b);
         System.assertEquals('LS1 1AA', w.q15d);
         System.assertEquals('01/01/1958', w.q15e);
         System.assertEquals('31/12/1959', w.q15f);
@@ -225,7 +227,7 @@ private class XpBr1OwnRowsTest {
         System.assertEquals('Byrne', w.q21, 'Q21 is the current husband, as before');
         assertEmpty('Q15', q15(w));
         assertEmpty('Q50', q50(w));
-        System.assert(w.q64.contains('Late husband\'s UK addresses: \n\n12 Hill Road, Leeds, LS1 1AA, United Kingdom, from 01/01/1960 to 31/12/1961\n\n'), w.q64);
+        System.assert(w.q64.contains('Late husband\'s UK addresses: \n\n12 Hill Road, Leeds, LS1 1AA, from 01/01/1960 to 31/12/1961\n\n'), w.q64);
         System.assert(w.q64.contains('Late husband\'s UK employers: \n\nBurton Tailoring Co, Hudson Road Mills,'), w.q64);
         // the reader first learns who he is ("Previous marriage"), then reads his rows
         Integer previousMarriage = w.q64.indexOf('Previous marriage (BR1 Q20: married more than once)');
@@ -314,17 +316,18 @@ private class XpBr1OwnRowsTest {
         System.assert(w.q64.contains('Q15 - Additional Info: \n\nUK address: 3 Own Street,'), w.q64);
         String q15More = w.q64.substringAfter('Q15 - Additional Info: \n\n').substringBefore('===================');
         System.assert(!q15More.contains('Hill Road') && !q15More.contains('Mill Lane') && !q15More.contains('Canal Street'), 'his addresses under Q15: ' + q15More);
-        System.assertEquals('01/01/1970', w.q16e, 'Q16, third row: her own time in the UK');
-        System.assertEquals('31/12/1971', w.q16f);
-        assertEmpty('Q16, fourth row (his dates are not her time in the UK)', new List<String>{ w.q16g, w.q16h });
+        // Q16 row 2 is the time worked; with none to print (26/11/2026) the next row moves up into it
+        System.assertEquals('01/01/1970', w.q16c, 'Q16, second row: her own time in the UK');
+        System.assertEquals('31/12/1971', w.q16d);
+        assertEmpty('Q16, third and fourth rows (his dates are not her time in the UK)', new List<String>{ w.q16e, w.q16f, w.q16g, w.q16h });
         // every one of his rows, however many, under his heading; a row with dates only is still there
-        System.assert(w.q64.contains('Husband\'s UK addresses: \n\n12 Hill Road, Leeds, LS1 1AA, United Kingdom, from 01/01/1960 to 31/12/1961\n\n'
-            + '4 Mill Lane, Leeds, LS1 1AA, United Kingdom, from 01/01/1962 to 31/12/1963\n\n'
-            + '8 Canal Street, Leeds, LS1 1AA, United Kingdom, from 01/01/1964 to 31/12/1965\n\n'
+        System.assert(w.q64.contains('Husband\'s UK addresses: \n\n12 Hill Road, Leeds, LS1 1AA, from 01/01/1960 to 31/12/1961\n\n'
+            + '4 Mill Lane, Leeds, LS1 1AA, from 01/01/1962 to 31/12/1963\n\n'
+            + '8 Canal Street, Leeds, LS1 1AA, from 01/01/1964 to 31/12/1965\n\n'
             + 'from 01/01/1971 to 31/12/1972\n\n'), w.q64);
-        System.assert(w.q64.contains('Husband\'s UK employers: \n\nBurton Tailoring Co, Hudson Road Mills, Leeds, LS9 7DN, United Kingdom, from 01/01/1961 to 31/12/1964\n\n'
-            + 'Leeds Tramways, 1 Swinegate, Leeds, LS9 7DN, United Kingdom, from 01/01/1965 to 31/12/1970\n\n'
-            + 'Tetley Brewery, Hunslet Road, Leeds, LS9 7DN, United Kingdom, from 01/01/1971 to 31/12/1975\n\n'), w.q64);
+        System.assert(w.q64.contains('Husband\'s UK employers: \n\nBurton Tailoring Co, Hudson Road Mills, Leeds, LS9 7DN, from 01/01/1961 to 31/12/1964\n\n'
+            + 'Leeds Tramways, 1 Swinegate, Leeds, LS9 7DN, from 01/01/1965 to 31/12/1970\n\n'
+            + 'Tetley Brewery, Hunslet Road, Leeds, LS9 7DN, from 01/01/1971 to 31/12/1975\n\n'), w.q64);
         assertEmpty('Q50', q50(w));
         System.assert(!w.q64.contains('Partner Employer') && !w.q64.contains('Q50 - Additional Info'), w.q64);
     }
@@ -346,12 +349,12 @@ private class XpBr1OwnRowsTest {
         System.assertEquals(true, w.q49_yes);
         System.assertEquals('Last Co, 3 Last Street', w.q50a);
         System.assertEquals('Unit 5', w.q50b);
-        System.assertEquals('Leeds, United Kingdom', w.q50c);
+        System.assertEquals('Leeds', w.q50c);
         System.assertEquals('LS9 7DN', w.q50d);
         System.assertEquals('01/01/1991', w.q50f);
         System.assertEquals('31/12/1994', w.q50g);
         System.assertEquals('Long Co, 2 Long Street', w.q50h);
-        System.assertEquals('Leeds, United Kingdom', w.q50i);
+        System.assertEquals('Leeds', w.q50i);
         System.assert(String.isBlank(w.q50j), w.q50j);
         System.assertEquals('LS9 7DN', w.q50k);
         System.assertEquals('01/01/1970', w.q50m);

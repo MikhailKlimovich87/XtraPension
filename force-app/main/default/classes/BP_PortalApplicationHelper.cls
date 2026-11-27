@@ -501,7 +501,12 @@ public with sharing class BP_PortalApplicationHelper {
                 if(String.isNotBlank(wrapper?.application?.track) && wrapper?.application?.track == 'B') {
                     updatedApp.Is_Partner_alive__c = String.isNotBlank(wrapper?.application?.trackB?.husbandAlive) && wrapper?.application?.trackB?.husbandAlive == 'Yes' ? true : false; 
                     updatedApp.Claimant_State_Pension__c = wrapper?.application?.trackB?.youGettinStatePensionNow!= null ?  wrapper?.application?.trackB?.youGettinStatePensionNow : false;
-                    updatedApp.Partner_State_Pension__c = wrapper?.application?.trackB?.husbandGettinStatePensionNow;
+                    // A checkbox cannot take null: only an answer (Yes / No) is written, as Track C below and the Save.
+                    // "Is your husband getting a UK State Pension now?" has no check on Finish, so left blank it came as
+                    // null and the Finish failed with INVALID_TYPE_ON_FIELD_IN_RECORD (C05649 on the sandbox, 26/11/2026)
+                    if (wrapper?.application?.trackB?.husbandGettinStatePensionNow != null) {
+                        updatedApp.Partner_State_Pension__c = wrapper.application.trackB.husbandGettinStatePensionNow;
+                    }
                     updatedApp.Partner_First_Name__c = wrapper?.application?.trackB?.husbandFirstName;
                     updatedApp.Partner_Other_Name__c = wrapper?.application?.trackB?.husbandOtherName;
                     updatedApp.Partner_Surname__c = wrapper?.application?.trackB?.husbandSurname;
@@ -632,9 +637,10 @@ public with sharing class BP_PortalApplicationHelper {
                     Friend_Last_Name__c = wrapper?.application?.contactCommunication?.lastName,
                     Friend_Phone__c = wrapper?.application?.contactCommunication?.tel,
                     Friend_Email__c = wrapper?.application?.contactCommunication?.email,
-                    Relationship__c = wrapper?.application?.contactCommunication?.relationship,
-                    Validation_Agent__c = wrapper?.application?.agent 
+                    Relationship__c = wrapper?.application?.contactCommunication?.relationship
                     );
+                    // The validation agent: only the agent form, and only a name (audit of 22/11/2026, A10)
+                    BP_PortalUtils.putValidationAgent(updatedApp, wrapper);
                     if(wrapper?.isAgentForm) {
                         String nextStepAgent = BP_PortalUtils.currentStep(apps[0].Agent_Form_Step__c, wrapper?.currentStep);
                         updatedApp.Agent_Form_Step__c = nextStep;
@@ -844,10 +850,11 @@ public with sharing class BP_PortalApplicationHelper {
                     Bank_Country_Code__c = wrapper?.application?.bank?.country,
                     Bank_Post_Code__c = wrapper?.application?.bank?.postcode,
                     Bank_BIC__c = wrapper?.application?.bank?.bic,
-                    Owns_This_Account__c = wrapper?.application?.bank?.ownsThisAccount,
+                    Owns_This_Account__c = wrapper?.application?.bank?.ownsThisAccount
                     //Status__c = 'Form completed',
-                    Val_Form_Complete__c = String.isBlank(wrapper?.application?.agent ) ? false : true
                     );
+                    // "Val Form Complete?": only the agent form (audit of 22/11/2026, A10)
+                    BP_PortalUtils.putValFormComplete(updatedApp, wrapper);
                     if(wrapper?.isAgentForm) {
                         String nextStepAgent = BP_PortalUtils.currentStep(apps[0].Agent_Form_Step__c, wrapper?.currentStep);
                         updatedApp.Agent_Form_Step__c = nextStep;

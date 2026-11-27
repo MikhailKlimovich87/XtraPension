@@ -7,7 +7,8 @@ import getData from '@salesforce/apex/XpLivedWorkedController.getData';
 import saveRow from '@salesforce/apex/XpLivedWorkedController.saveRow';
 import deleteRow from '@salesforce/apex/XpLivedWorkedController.deleteRow';
 import getCountryOptions from '@salesforce/apex/XpLivedWorkedController.getCountryOptions';
-import { buildView, formFor, fieldsFor, checkForm } from './livedWorked';
+import addPreUkRow from '@salesforce/apex/XpLivedWorkedController.addPreUkRow';
+import { buildView, formFor, fieldsFor, checkForm, day } from './livedWorked';
 
 // Lived & Worked: no lugar do Work do Sales, no alto da coluna da esquerda do Claim. Mostra o que vai no IPCBR1
 // (endereços e empregadores no UK, do cliente ou do cônjuge, países depois do UK, filhos do HRP) e as
@@ -46,6 +47,7 @@ export default class XpLivedWorked extends NavigationMixin(LightningElement) {
     formError;
     saving = false;
     countryOptions;
+    addingPreUk = false;
 
     get cardTitle() {
         return 'Lived & Worked';
@@ -165,6 +167,30 @@ export default class XpLivedWorked extends NavigationMixin(LightningElement) {
             });
     }
 
+    // "Add the years before the UK" (26/11/2026): one click with the country known; else the add form with the dates in.
+    addPreUk() {
+        const p = this.data && this.data.preUk;
+        if (!p || this.addingPreUk) return;
+        if (!p.countryCode) {
+            this.openModal('country', null);
+            this.form = { ...this.form, From_date__c: p.fromDate, To_Date__c: p.toDate, Is_Live_Here_Now__c: false };
+            this.modal = { ...this.modal, title: 'Add the years before the UK' };
+            return;
+        }
+        this.addingPreUk = true;
+        addPreUkRow({ claimId: this.recordId })
+            .then((result) => {
+                const went = `${p.approximate ? '~' : ''}${day(p.toDate)}`;
+                this.done('Added', result, `${p.countryName}, ${day(p.fromDate)} – ${went}. Edit the row if the country or the dates are not right.`);
+            })
+            .catch((e) => {
+                this.toast('Not added', errorText(e), 'error');
+            })
+            .finally(() => {
+                this.addingPreUk = false;
+            });
+    }
+
     async remove(event) {
         const { id } = event.currentTarget.dataset;
         const ok = await LightningConfirm.open({ message: 'Delete this row? It is removed from the IPCBR1 too.', label: 'Delete row', theme: 'warning' });
@@ -178,9 +204,10 @@ export default class XpLivedWorked extends NavigationMixin(LightningElement) {
     }
 
     // Recarrega o quadro e avisa a página (o Missing Info recalcula). O pacote é refeito no Apex quando já existe.
-    done(what, result) {
+    done(what, result, detail) {
         const rebuilt = result && result.regenerating;
-        this.toast(what, rebuilt ? 'The pack is being rebuilt (IPCBR1, IPC1394, Client Summary, DD mandate).' : '', 'success');
+        const message = [detail, rebuilt ? 'The pack is being rebuilt (IPCBR1, IPC1394, Client Summary, DD mandate).' : ''].filter(Boolean).join(' ');
+        this.toast(what, message, 'success');
         this.load();
         this.dispatchEvent(new RefreshEvent());
     }

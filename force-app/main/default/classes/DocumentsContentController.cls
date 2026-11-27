@@ -248,11 +248,16 @@ public without sharing class DocumentsContentController {
         if (!envelopStatus.isEmpty()) {
             for (dfsle__EnvelopeStatus__c status : envelopStatus) {
                 for (dfsle__Document__c link : status.DocuSign_Envelope_Documents__r) {
-                    if (link.Name.contains('CF083')) {
+                    // Envelopes come newest first: the first status seen for a form is its current one (the CF83 and
+                    // the Letter of Authority can be in different envelopes).
+                    if (link.Name.contains('CF083') && statusWrapper.cf083DocStatus == null) {
                         statusWrapper.cf083DocStatus = status.dfsle__Status__c;
                     }
-                    if (link.Name.contains('64-8')) {
+                    if (link.Name.contains('64-8') && statusWrapper.agentDocStatus == null) {
                         statusWrapper.agentDocStatus = status.dfsle__Status__c;
+                    }
+                    if (link.Name.contains('LetterOfAuthority') && statusWrapper.letterDocStatus == null) {
+                        statusWrapper.letterDocStatus = status.dfsle__Status__c;
                     }
                 }
                 if (statusWrapper.agentDocStatus == 'Completed' && statusWrapper.cf083DocStatus == 'Completed') {
@@ -292,7 +297,8 @@ public without sharing class DocumentsContentController {
 
         for (ContentDocumentLink link : forSignatureContentDocs) {
             String title = link.ContentDocument.Title;
-            String docTitle = title.contains('64-8_') ? 'Agent Authorisation':
+            String docTitle = title.contains('LetterOfAuthority_ForSignature') ? 'Letter of Authority' :
+                              title.contains('64-8_') ? 'Agent Authorisation':
                                 title.contains('CF083') ? 'Application Form' :
                                     title.contains('CustomLetter_ForSignature') ? 'Custom Letter' :
                                         title.contains('UPLOAD') ? 'Client Uploaded Doc' :
@@ -333,6 +339,10 @@ public without sharing class DocumentsContentController {
                 latestInfo.isCompleteDocusignStatus = statusWrapper.cf083DocStatus == 'Completed' ? true : false;
                 latestInfo.isApplicationForm        = true;
             }
+            if (latestInfo.title == 'Letter of Authority' && statusWrapper.letterDocStatus != null) {
+                latestInfo.isCompleteDocusignStatus = statusWrapper.letterDocStatus == 'Completed' ? true : false;
+                latestInfo.isAgentAuthorisation     = true;
+            }
             if (latestInfo.title == 'Agent Authorisation' && statusWrapper.agentDocStatus != null) {
                 latestInfo.isCompleteDocusignStatus = statusWrapper.agentDocStatus == 'Completed' ? true : false;
                 latestInfo.isAgentAuthorisation     = true;
@@ -352,7 +362,13 @@ public without sharing class DocumentsContentController {
 
         if(titleByDocumentInfo.get('Custom Letter') != null) data.latestDocs.add(titleByDocumentInfo.get('Custom Letter'));
         if(titleByDocumentInfo.get('Application Form') != null) data.latestDocs.add(titleByDocumentInfo.get('Application Form'));
-        if(titleByDocumentInfo.get('Agent Authorisation') != null) data.latestDocs.add(titleByDocumentInfo.get('Agent Authorisation'));
+        if(titleByDocumentInfo.get('Letter of Authority') != null) data.latestDocs.add(titleByDocumentInfo.get('Letter of Authority'));
+        // The 64-8 was replaced by the Letter of Authority on 23/11/2026: still listed, named as what it is.
+        if(titleByDocumentInfo.get('Agent Authorisation') != null) {
+            DocumentInfo old648 = titleByDocumentInfo.get('Agent Authorisation');
+            old648.title = '64-8 (old form, no longer sent)';
+            data.latestDocs.add(old648);
+        }
         if(titleByDocumentInfo.get('Client Uploaded Doc') != null) data.latestDocs.add(titleByDocumentInfo.get('Client Uploaded Doc'));
         if(titleByDocumentInfo.get('HMRC Assessment') != null) data.latestDocs.add(titleByDocumentInfo.get('HMRC Assessment'));
         if(titleByDocumentInfo.get('Client Summary') != null) data.latestDocs.add(titleByDocumentInfo.get('Client Summary'));
@@ -924,6 +940,7 @@ public without sharing class DocumentsContentController {
 
     public class DocusingEnvelopeStatus {
         public String cf083DocStatus;
+        public String letterDocStatus;
         public String agentDocStatus;
     }
 

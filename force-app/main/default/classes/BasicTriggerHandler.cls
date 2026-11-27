@@ -44,7 +44,10 @@ public without sharing class BasicTriggerHandler {
         STATUS_FORM_COMPLETED, 'Pending Client', 'Fix', 'Agent Check', 'QC Approved'
     };
 
+    private static final String STATUS_AGENT_CHECK = 'Agent Check';
+
     // One pack regeneration per claim and transaction
+    @TestVisible
     private static Set<Id> packRegenerationQueued = new Set<Id>();
 
     public BasicTriggerHandler(
@@ -83,6 +86,15 @@ public without sharing class BasicTriggerHandler {
         }
         for (Basic__c claim : newClaimsList) {
             Basic__c old = oldClaim.get(claim.Id);
+            // Moved into Agent Check, from any stage (Fernando, 26/11/2026): QC reviews the documents, so they are built
+            // again from the claim as it is now. Pending Client -> Agent Check on the path left C05516 at QC with no
+            // IPCBR1, IPC1394, Client Summary or mandate at all (26/11): only "Send to Validation" built the pack.
+            if (old != null && claim.Status__c == STATUS_AGENT_CHECK && old.Status__c != STATUS_AGENT_CHECK) {
+                if (!packRegenerationQueued.contains(claim.Id) && Limits.getQueueableJobs() < Limits.getLimitQueueableJobs()) {
+                    queuePackRegeneration(claim.Id);
+                }
+                continue;
+            }
             if (old == null || !PACK_EDIT_STATUSES.contains(claim.Status__c) || old.Status__c != claim.Status__c
                 || packRegenerationQueued.contains(claim.Id)
                 || Limits.getQueueableJobs() >= Limits.getLimitQueueableJobs()) {

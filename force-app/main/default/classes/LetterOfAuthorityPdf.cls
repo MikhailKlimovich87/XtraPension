@@ -64,17 +64,25 @@ public without sharing class LetterOfAuthorityPdf {
             app.Last_UK_Home_Address__Street__s, app.Last_UK_Home_Address__City__s, app.Last_UK_Home_Address__PostalCode__s
         }), ', ');
         maidenName = String.isBlank(app.Full_Maiden_Previous_Name__c) ? null : app.Full_Maiden_Previous_Name__c.trim();
-        dateOfBirth = app.Date_Of_Birth__c == null ? null :
-            Datetime.newInstance(app.Date_Of_Birth__c, Time.newInstance(12, 0, 0, 0)).format('d MMMM yyyy');
+        dateOfBirth = formatDate(app.Date_Of_Birth__c);
         nino = formatNino(app.National_Insurance_Number__c);
         telephone = String.isNotBlank(app.Tel__c) ? app.Tel__c.trim() :
             (String.isNotBlank(app.Related_Contact_Phone__c) ? app.Related_Contact_Phone__c.trim() : null);
         clientReference = app.Name;
     }
 
+    static final List<String> MONTHS = new List<String>{ 'January', 'February', 'March', 'April', 'May', 'June', 'July',
+        'August', 'September', 'October', 'November', 'December' };
+
+    /** 14 March 1962, in English whatever the locale of the user who builds the letter. */
+    @TestVisible
+    public static String formatDate(Date d) {
+        return d == null ? null : d.day() + ' ' + MONTHS[d.month() - 1] + ' ' + d.year();
+    }
+
     /** QQ123456C -> QQ 12 34 56 C. Anything that is not a 9-character NINO is printed as typed. */
     @TestVisible
-    private static String formatNino(String raw) {
+    public static String formatNino(String raw) {
         if (String.isBlank(raw)) return null;
         String s = raw.deleteWhitespace().toUpperCase();
         if (s.length() != 9) return raw.trim();
@@ -101,6 +109,17 @@ public without sharing class LetterOfAuthorityPdf {
         return String.join(kept, sep);
     }
 
+    /**
+     * Opening text of the cover letter (CustomLetter) with the two sentences that named the 64-8 as an enclosure
+     * naming the Letter of Authority instead. Text an agent wrote in other words is left as it is.
+     */
+    public static String coverText(String text) {
+        if (text == null) return null;
+        return text
+            .replace('Please find enclosed completed CF83, 64-8 and', 'Please find enclosed completed CF83, signed Letter of Authority and')
+            .replace('as the enclosed 64-8 authorises us', 'as the enclosed Letter of Authority authorises us');
+    }
+
     public static String baseTitle(Application__c app) {
         return app.First_Name__c + '_' + app.Second_Name__c + '_' + app.Name;
     }
@@ -114,11 +133,14 @@ public without sharing class LetterOfAuthorityPdf {
 
     /**
      * Saves the PDF as the next version of the unsigned draft (the file is created if the application has none).
-     * The signed copy (..._completed) never gets a version on top. Returns the ContentDocumentId of the draft.
+     * The signed copy (..._completed) never gets a version on top: a letter signed before this version is kept
+     * under ..._LetterOfAuthority_OLD-signed-<date>_completed, so the printing house pack cannot take a signed
+     * letter older than the current text. Returns the ContentDocumentId of the draft.
      */
     public static Id saveDraft(Application__c app, Blob pdf) {
         String title = baseTitle(app) + '_' + TITLE_KEY;
         String pattern = '%' + TITLE_KEY + '%';
+        archiveSignedCopies(app.Id);
         List<ContentDocumentLink> drafts = [
             SELECT ContentDocumentId
             FROM ContentDocumentLink
@@ -141,8 +163,46 @@ public without sharing class LetterOfAuthorityPdf {
         return docId;
     }
 
-    /** Rebuilds the letter from the record (Letter of Authority tab). The CF83 is not touched. */
+    /** Same name Redo a Form gives a signed copy it keeps (GeneratePdfFileController.archivedTitle). */
+    @TestVisible
+    private static String archivedTitle(String title, Date signedOn) {
+        return title.removeEndIgnoreCase('.pdf').replace(TITLE_KEY, 'LetterOfAuthority').replaceAll('(?i)_?completed', '') +
+            '_OLD-signed-' + String.valueOf(signedOn) + '_completed';
+    }
+
+    private static void archiveSignedCopies(Id appId) {
+        String signedPattern = '%' + TITLE_KEY + '_completed%';
+        List<ContentVersion> renamed = new List<ContentVersion>();
+        for (ContentDocumentLink link : [
+            SELECT ContentDocument.Title, ContentDocument.CreatedDate, ContentDocument.LatestPublishedVersionId
+            FROM ContentDocumentLink
+            WHERE LinkedEntityId = :appId AND ContentDocument.Title LIKE :signedPattern
+        ]) {
+            renamed.add(new ContentVersion(
+                Id = link.ContentDocument.LatestPublishedVersionId,
+                Title = archivedTitle(link.ContentDocument.Title, link.ContentDocument.CreatedDate.date())
+            ));
+        }
+        if (!renamed.isEmpty()) {
+            update renamed;
+        }
+    }
+
+    /**
+     * Rebuild asked for on the Letter of Authority tab. Not while the documents are out for signature: the client
+     * could sign the envelope already sent, and that older text would count as the signed letter. Send for
+     * signature rebuilds the letter by itself.
+     */
     @AuraEnabled
+    public static Draft rebuildFromTab(Id applicationId) {
+        Application__c app = [SELECT Status__c FROM Application__c WHERE Id = :applicationId];
+        if (app.Status__c == 'Sent for eSignature') {
+            throw new AuraHandledException('The documents are out for signature. Use Send for signature again: it rebuilds the letter from the record and sends the new version.');
+        }
+        return rebuild(applicationId);
+    }
+
+    /** Rebuilds the letter from the record. The CF83 is not touched. */
     public static Draft rebuild(Id applicationId) {
         Application__c app = [SELECT Id, Name, First_Name__c, Second_Name__c FROM Application__c WHERE Id = :applicationId];
         Blob pdf = render(app.Id);

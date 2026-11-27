@@ -30,6 +30,8 @@ private class XpEditorFixesTest {
     @IsTest
     static void beforeSignatureTheWholePackIsRegenerated() {
         Basic__c claim = claimIn('Agent Check');
+        // moving into Agent Check regenerates the pack by itself since 26/11/2026: measure the editor's own request
+        BasicTriggerHandler.packRegenerationQueued.clear();
 
         Test.startTest();
         XpEditorDocsAfterSave.afterSave(new List<XpEditorDocsAfterSave.Request>{ request(claim.Id, 'IPC1394') });
@@ -101,7 +103,8 @@ private class XpEditorFixesTest {
     static void statusChangeAloneDoesNotRegenerate() {
         Basic__c claim = new Basic__c(Status__c = 'Pending Client', First_Name__c = 'John');
         insert claim;
-        Basic__c moved = new Basic__c(Id = claim.Id, Status__c = 'Agent Check', First_Name__c = 'John');
+        // not into Agent Check: that move regenerates the pack since 26/11/2026 (XpAgentCheckDocsTest)
+        Basic__c moved = new Basic__c(Id = claim.Id, Status__c = 'QC Approved', First_Name__c = 'John');
 
         Test.startTest();
         handlerFor(claim, moved).regeneratePackOnSourceChange();

@@ -621,7 +621,9 @@ public class BP_BR1_WrapperTest {
             new BP_BR1_Wrapper.ApplicationDataWrapper(b);
         Test.stopTest();
 
-        System.assert(w.q64.contains('Please note:'));
+        // no "Please note:" heading since the QC call of 26/11/2026: the notes start at 1
+        System.assert(!w.q64.contains('Please note:'));
+        System.assert(w.q64.startsWith(' 1 - '));
         System.assert(w.q64.contains('first-time claim'));
         System.assert(w.q64.contains('XtraPension Ltd'));
     }
@@ -849,8 +851,10 @@ public class BP_BR1_WrapperTest {
             new BP_BR1_Wrapper.ApplicationDataWrapper(b);
         Test.stopTest();
 
-        // q18c should be 'UK' — not 'null, UK'
-        System.assertEquals('UK', w.q18c);
+        // q18c was 'UK' (not 'null, UK'); since the QC call of 26/11/2026 a UK address prints no "UK", and nothing
+        // else is left on that line
+        System.assertEquals('', w.q18c);
+        System.assertEquals('Suite 1', w.q18b);
     }
 
 

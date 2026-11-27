@@ -10,7 +10,7 @@ import TIME_ZONE from '@salesforce/i18n/timeZone';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import previewCorrected from '@salesforce/apex/XpCorrectedPagesEmail.preview';
 import sendCorrectedPages from '@salesforce/apex/XpCorrectedPagesEmail.send';
-import { buildRows } from './bigEnvelope';
+import { buildRows, splitTracks } from './bigEnvelope';
 
 // Card "Big Envelope & DWP" do Claim (Basic__c), gêmeo do xpKeyDocsCard do Sales: Big Envelope (Stage 1) enviado à
 // gráfica e postado ao cliente, assinatura, mandato, documentos de volta na gráfica, Full forms (Stage 2), postado ao
@@ -147,6 +147,9 @@ export default class XpBigEnvelopeCard extends NavigationMixin(LightningElement)
     correctedBody = '';
 
     rows = [];
+    // QC call 26/11/2026: 1-5 em duas trilhas lado a lado (Post / DocuSign), depois 6-8 (Stage 2, to DWP)
+    sideTracks = [];
+    joinedTrack;
     loaded = false;
     error;
     claim;
@@ -246,6 +249,9 @@ export default class XpBigEnvelopeCard extends NavigationMixin(LightningElement)
             today: localYmd(new Date().toISOString()),
             toDay: localYmd
         });
+        const tracks = splitTracks(this.rows);
+        this.sideTracks = tracks.slice(0, 2);
+        this.joinedTrack = tracks[2];
         this.loaded = true;
     }
 
